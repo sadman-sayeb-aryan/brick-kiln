@@ -1525,8 +1525,8 @@ async function offlineEnter(e,p){
 }
 async function enter(user,quiet){
   UIDU=user.id;CUR=user.email||'';KEY='bkms.cloud.'+UIDU;
-  const m=metaGet(),local=readLocal();let row=null,net=true;
-  try{const r=await sb.from('app_state').select('data,rev').eq('user_id',UIDU).maybeSingle();if(r.error)throw r.error;row=r.data}catch(e){net=false}
+  const m=metaGet(),local=readLocal();let row=null,net=true;window.__enterErr='';
+  try{const r=await sb.from('app_state').select('data,rev').eq('user_id',UIDU).maybeSingle();if(r.error)throw r.error;row=r.data}catch(e){net=false;window.__enterErr=(e&&(e.message||e.code))||''}
   if(row&&row.data&&row.data.settings){
     if(local&&m.dirty&&(m.rev||0)<row.rev){
       if(confirm("This device has unsynced changes, but the account was also changed on another device.\n\nOK = keep THIS device's data\nCancel = use the other device's data")){S=local}
@@ -1563,7 +1563,7 @@ Object.assign(FORMS,{
       if(net){if(await offlineEnter(e,p)){fails=0;return}err('loginErr','No internet connection. Connect once to sign in on this device.');shake(f);return}
       failed();err('loginErr',/confirm/i.test(r.error.message||'')?'Please confirm your email first: open the link we sent you.':'Wrong email or password. Try again.');shake(f);f.elements.pass.select();return}
     fails=0;cacheLock(e,p,r.data.user.id);
-    if(!(await enter(r.data.user))){err('loginErr','Could not load your data. Check your internet connection and try again.');shake(f)}},
+    if(!(await enter(r.data.user))){err('loginErr','Could not load your data. Check your internet connection and try again.'+(window.__enterErr?' ['+window.__enterErr+']':''));shake(f)}},
   signup:async f=>{const g=k=>f.elements[k].value.trim(),e=g('user').toLowerCase(),p=f.elements.pass.value;
     const bad=!EMAIL_RE.test(e)?'Enter a valid email address.':p.length<6?'Password needs at least 6 characters.':p!==f.elements.pass2.value?'Passwords do not match.':!sb?NOSVC:'';
     if(bad){err('signupErr',bad);shake(f);return}
