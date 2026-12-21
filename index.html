@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2A150D"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Brick Kiln"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" href="icons/icon-192.png"><script>/* EmailJS settings for emailed reset codes. See README.txt. Leave empty to disable. */window.BKMS_EMAIL={service:"",template:"",key:""};</script></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2A150D"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Brick Kiln"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" href="icons/icon-192.png"></head><body>
 <title>Brick Kiln Management System</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -465,6 +465,34 @@ kbd{font:600 .72rem var(--f-mono);padding:2px 7px;border-radius:7px;background:v
 .auth-links{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .link{color:#B8381A;font-weight:600;text-decoration:underline;padding:6px 0;min-height:36px}
 .login-card .sub,.login-card .hint{color:#7B6254}
+
+.login-logo{display:none}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:15px;background:#F1E3D6}
+.seg button{padding:10px;border-radius:12px;font-weight:700;color:#7B6254;min-height:44px;transition:all .25s var(--ease)}
+.seg button.on{background:#fff;color:#B8381A;box-shadow:0 3px 10px -3px rgba(120,50,10,.4)}
+.login-card .fld .inp{position:relative;display:block;font-size:1rem;font-weight:400;color:#2B1A12}
+.login-card .fld .inp .ii{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:19px;height:19px;stroke:#A58F80;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.login-card .fld .inp input{padding-left:44px;min-height:50px;border-radius:14px}
+.login-card .fld .inp.pw input{padding-right:50px}
+.login-card .fld .inp:focus-within .ii{stroke:#D2441F}
+.eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:42px;height:42px;display:grid;place-items:center;border-radius:12px;color:#A58F80}
+.eye svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.fgt{justify-self:end;margin-top:-6px;padding:0;min-height:0}
+.btn.lg{min-height:52px;font-size:1.02rem;border-radius:15px}
+.safe{display:flex;align-items:center;justify-content:center;gap:7px;color:#8a7262;font-size:.8rem;margin-top:-4px}
+.safe svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.login-card .login-err:empty{min-height:0}
+@media (max-width:960px){
+  .login{display:flex;flex-direction:column;align-items:stretch;height:100dvh}
+  .login-hero{margin-top:auto;align-items:center;text-align:center;padding:max(30px,env(safe-area-inset-top)) 24px 4px;gap:0}
+  .login-logo{display:grid;place-items:center;width:70px;height:70px;border-radius:23px;background:linear-gradient(135deg,#FF6A3D,#FFB62E);box-shadow:0 16px 32px -10px rgba(255,106,61,.85);margin-bottom:16px;animation:float 5s ease-in-out infinite}
+  .login-logo svg{width:40px;height:40px}
+  .login-hero h1{font-size:1.85rem}
+  .login-hero p{display:none}
+  .login-card-wrap{margin-bottom:auto;padding:16px 16px calc(26px + env(safe-area-inset-bottom,0px))}
+  .login-card{gap:15px;padding:20px 18px 22px;border-radius:26px;box-shadow:0 30px 70px -28px rgba(0,0,0,.85)}
+  .login-card h2{font-size:1.45rem}
+}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -481,6 +509,7 @@ kbd{font:600 .72rem var(--f-mono);padding:2px 7px;border-radius:7px;background:v
 
 <div id="login" class="login">
   <div class="login-hero">
+    <span class="login-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="9" height="5" rx="1.3" fill="#fff"/><rect x="13" y="3" width="9" height="5" rx="1.3" fill="#fff" opacity=".85"/><rect x="6.5" y="10" width="11" height="5" rx="1.3" fill="#fff" opacity=".95"/><rect x="2" y="17" width="9" height="5" rx="1.3" fill="#fff" opacity=".85"/><rect x="13" y="17" width="9" height="5" rx="1.3" fill="#fff"/></svg></span>
     <div class="wall" id="wall" aria-hidden="true"></div>
     <div>
       <h1>Brick Kiln <span>Management System</span></h1>
@@ -489,34 +518,36 @@ kbd{font:600 .72rem var(--f-mono);padding:2px 7px;border-radius:7px;background:v
   </div>
   <div class="login-card-wrap">
     <form class="login-card" id="loginCard" data-form="login" autocomplete="on">
-      <span class="badge-admin">Admin access only</span>
-      <div><h2>Sign in</h2><p class="sub">Sign in to your kiln console.</p></div>
-      <label class="fld"><span>Username</span><input id="l_user" name="user" type="text" autocomplete="username" autocapitalize="none" required></label>
-      <label class="fld"><span>Password</span><input id="l_pass" name="pass" type="password" autocomplete="current-password" required></label>
+      <div class="seg" role="tablist"><button type="button" data-act="authMode" data-m="login" class="on">Sign in</button><button type="button" data-act="authMode" data-m="signup">Create account</button></div>
+      <div><h2>Welcome back</h2><p class="sub">Sign in to open your kiln console.</p></div>
+      <label class="fld"><span>Username</span><span class="inp"><svg class="ii" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input id="l_user" name="user" type="text" autocomplete="username" placeholder="Your username" autocapitalize="none" required></span></label>
+      <label class="fld"><span>Password</span><span class="inp pw"><svg class="ii" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input id="l_pass" name="pass" type="password" autocomplete="current-password" placeholder="Your password" autocapitalize="none" required><button class="eye" type="button" data-act="eye" aria-label="Show or hide password"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+      <button class="link fgt" type="button" data-act="authMode" data-m="reset">Forgot password?</button>
       <div class="login-err" id="loginErr" role="alert"></div>
-      <button class="btn primary block" type="submit"><span>Open console</span></button>
-      <div class="auth-links"><button class="link" type="button" data-act="authMode" data-m="reset">Forgot password?</button><button class="link" type="button" data-act="authMode" data-m="signup">Create account</button></div>
-      <p class="hint">Accounts and data are saved on this device only.</p>
+      <button class="btn primary block lg" type="submit"><span>Open console</span></button>
+      <p class="safe"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Your data stays on this device</p>
     </form>
     <form class="login-card" id="signupCard" data-form="signup" autocomplete="on" hidden>
-      <span class="badge-admin">New admin account</span>
-      <div><h2>Create account</h2><p class="sub">Set up your own console. You will get a recovery key to reset a forgotten password.</p></div>
-      <label class="fld"><span>Your name</span><input name="name" type="text" autocomplete="name" placeholder="" required></label><label class="fld"><span>Kiln / brick field name</span><input name="kiln" type="text" autocomplete="organization" placeholder="" required></label><label class="fld"><span>Username</span><input name="user" type="text" autocomplete="username" placeholder="3-24 letters or numbers" required></label><label class="fld"><span>Gmail / email (for reset codes)</span><input name="email" type="email" autocomplete="email" placeholder="you@gmail.com" required></label><label class="fld"><span>Password</span><input name="pass" type="password" autocomplete="new-password" placeholder="At least 6 characters" required></label><label class="fld"><span>Confirm password</span><input name="pass2" type="password" autocomplete="new-password" placeholder="" required></label>
+      <div class="seg" role="tablist"><button type="button" data-act="authMode" data-m="login">Sign in</button><button type="button" data-act="authMode" data-m="signup" class="on">Create account</button></div>
+      <div><h2>Create your account</h2><p class="sub">You will get 3 recovery keys to reset a forgotten password.</p></div>
+      <label class="fld"><span>Your name</span><span class="inp"><svg class="ii" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input name="name" type="text" autocomplete="name" placeholder="e.g. Rafi" autocapitalize="none" required></span></label>
+      <label class="fld"><span>Kiln / brick field name</span><span class="inp"><svg class="ii" viewBox="0 0 24 24"><path d="M12 2c1 5 6 7 6 12a6 6 0 0 1-12 0c0-3 1.5-4.5 3-6.5.5 1.5 1.2 2.3 2 2.7C11 7.5 11.2 4.5 12 2z"/></svg><input name="kiln" type="text" autocomplete="organization" placeholder="e.g. Golden Fire Brick Field" autocapitalize="none" required></span></label>
+      <label class="fld"><span>Username</span><span class="inp"><svg class="ii" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input name="user" type="text" autocomplete="username" placeholder="3-24 letters or numbers" autocapitalize="none" required></span></label>
+      <label class="fld"><span>Password</span><span class="inp pw"><svg class="ii" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input name="pass" type="password" autocomplete="new-password" placeholder="At least 6 characters" autocapitalize="none" required><button class="eye" type="button" data-act="eye" aria-label="Show or hide password"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+      <label class="fld"><span>Confirm password</span><span class="inp pw"><svg class="ii" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input name="pass2" type="password" autocomplete="new-password" placeholder="Repeat password" autocapitalize="none" required><button class="eye" type="button" data-act="eye" aria-label="Show or hide password"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
       <div class="login-err" id="signupErr" role="alert"></div>
-      <button class="btn primary block" type="submit"><span>Create account</span></button>
-      <div class="auth-links"><button class="link" type="button" data-act="authMode" data-m="login">Back to sign in</button></div>
+      <button class="btn primary block lg" type="submit"><span>Create account</span></button>
+      <p class="safe"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Your data stays on this device</p>
     </form>
     <form class="login-card" id="resetCard" data-form="reset" autocomplete="off" hidden>
-      <span class="badge-admin">Reset password</span>
-      <div><h2>Forgot password?</h2><p class="sub">Get a 6-digit code by email, then choose a new password.</p></div>
-      <label class="fld"><span>Username or email</span><input name="ident" type="text" autocomplete="username" placeholder="" required></label>
-      <button class="btn block" type="button" data-act="sendCode"><span>Email me a code</span></button>
-      <div class="login-err" id="resetMsg" role="status" style="color:#1E7A48"></div>
-      <label class="fld"><span>Code from email (or recovery key)</span><input name="code" type="text" autocomplete="one-time-code" placeholder="123456" required></label><label class="fld"><span>New password</span><input name="pass" type="password" autocomplete="new-password" placeholder="At least 6 characters" required></label><label class="fld"><span>Confirm new password</span><input name="pass2" type="password" autocomplete="new-password" placeholder="" required></label>
+      <div><h2>Reset password</h2><p class="sub">Enter your username and one of your 3 recovery keys. Each key works only once.</p></div>
+      <label class="fld"><span>Username</span><span class="inp"><svg class="ii" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input name="user" type="text" autocomplete="username" placeholder="Your username" autocapitalize="none" required></span></label>
+      <label class="fld"><span>Recovery key</span><span class="inp"><svg class="ii" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></svg><input name="key" type="text" autocomplete="off" placeholder="XXXX-XXXX-XXXX" autocapitalize="none" required></span></label>
+      <label class="fld"><span>New password</span><span class="inp pw"><svg class="ii" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input name="pass" type="password" autocomplete="new-password" placeholder="At least 6 characters" autocapitalize="none" required><button class="eye" type="button" data-act="eye" aria-label="Show or hide password"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+      <label class="fld"><span>Confirm new password</span><span class="inp pw"><svg class="ii" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input name="pass2" type="password" autocomplete="new-password" placeholder="Repeat password" autocapitalize="none" required><button class="eye" type="button" data-act="eye" aria-label="Show or hide password"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
       <div class="login-err" id="resetErr" role="alert"></div>
-      <button class="btn primary block" type="submit"><span>Reset password</span></button>
-      <div class="auth-links"><button class="link" type="button" data-act="authMode" data-m="login">Back to sign in</button></div>
-      <p class="hint">No email? Type your saved recovery key in the code box instead.</p>
+      <button class="btn primary block lg" type="submit"><span>Reset password</span></button>
+      <button class="link" type="button" data-act="authMode" data-m="login" style="justify-self:center">Back to sign in</button>
     </form>
   </div>
 </div>
@@ -1074,7 +1105,7 @@ function vPreferences(){
   return vhead('Preferences','Kiln details, prices, security and effects.')+`
   <form data-form="prefs" class="grid g2e" autocomplete="off">
     ${card('Kiln & prices',`<div class="form cols">${f('kiln','Kiln name','text',s.kiln)}${f('admin','Admin display name','text',s.admin)}${f('cur','Currency symbol','select',s.cur,{options:['৳','₹','Rs','$','€','£']})}${f('target','Daily fire target (bricks)','number',s.target)}${f('cap','Bricks per chamber','number',s.cap)}${f('coalKg','Coal per 1,000 bricks (kg)','number',s.coalKg)}${f('priceA','Grade A price / 1,000','number',s.priceA)}${f('priceB','Grade B price / 1,000','number',s.priceB)}${f('priceC','Grade C price / 1,000','number',s.priceC)}</div>`)}
-    <div class="stack">${card('Security',`<div class="form cols"><label class="fld"><span>Username</span><input value="${esc(CUR||s.user)}" disabled></label>${f('pass','New password (blank = keep)','password','')}${f('email','Recovery email (for reset codes)','email',(getAcc()[CUR]||{}).e||'')}${f('lock','Auto-lock after (minutes)','number',s.lock)}</div><p class="hint" style="margin-top:12px">This sign-in keeps casual viewers out of the console. It is not bank-grade security, because the data stays in this browser.</p><button class="btn sm" type="button" data-act="newKey" style="margin-top:12px">Make a new recovery key</button>`)}
+    <div class="stack">${card('Security',`<div class="form cols"><label class="fld"><span>Username</span><input value="${esc(CUR||s.user)}" disabled></label>${f('pass','New password (blank = keep)','password','')}${f('lock','Auto-lock after (minutes)','number',s.lock)}</div><p class="hint" style="margin-top:12px">This sign-in keeps casual viewers out of the console. It is not bank-grade security, because the data stays in this browser.</p><button class="btn sm" type="button" data-act="newKey" style="margin-top:12px">Make 3 new recovery keys</button>`)}
     ${card('Effects',`<label class="fld chk"><input type="checkbox" name="embers" ${s.embers?'checked':''}><span>Floating embers in the background</span></label>`)}
     <div class="vact"><button class="btn primary" type="submit">${ico('check')}<span>Save preferences</span></button></div></div>
   </form>`;
@@ -1418,14 +1449,14 @@ const FORMS={
   prefs:f=>{
     const fd=new FormData(f),s=S.settings,g=k=>String(fd.get(k)||'').trim(),n=(k,d)=>{const v=Number(fd.get(k));return isFinite(v)&&v>0?v:d};
     s.kiln=g('kiln')||s.kiln;s.admin=g('admin')||s.admin;s.cur=g('cur')||s.cur;s.target=n('target',s.target);s.cap=n('cap',s.cap);s.coalKg=n('coalKg',s.coalKg);
-    s.priceA=n('priceA',s.priceA);s.priceB=n('priceB',s.priceB);s.priceC=n('priceC',s.priceC);s.user=CUR||s.user;s.pass='';if(fd.get('pass'))chgPw(String(fd.get('pass')));if(g('email'))setEmail(g('email'));s.lock=n('lock',s.lock);s.embers=fd.get('embers')==='on';
+    s.priceA=n('priceA',s.priceA);s.priceB=n('priceB',s.priceB);s.priceC=n('priceC',s.priceC);s.user=CUR||s.user;s.pass='';if(fd.get('pass'))chgPw(String(fd.get('pass')));s.lock=n('lock',s.lock);s.embers=fd.get('embers')==='on';
     save();buildSide();refresh();toast('Preferences saved','good');
   }
 };
 
 
 /* ================= accounts ================= */
-const AK='bkms.accounts',EMRE=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const AK='bkms.accounts';
 const getAcc=()=>{try{return JSON.parse(localStorage.getItem(AK))||{}}catch(e){return{}}};
 const putAcc=a=>{try{localStorage.setItem(AK,JSON.stringify(a))}catch(e){}};
 const rnd=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return a};
@@ -1438,61 +1469,41 @@ const shake=f=>{f.classList.remove('shake');void f.offsetWidth;f.classList.add('
 let fails=0,lockUntil=0;
 const blocked=id=>{if(Date.now()<lockUntil){err(id,'Too many attempts. Wait '+Math.ceil((lockUntil-Date.now())/1000)+'s.');return 1}};
 const failed=()=>{if(++fails>=5){fails=0;lockUntil=Date.now()+30000}};
-function mode(m){['login','signup','reset'].forEach(x=>{$('#'+x+'Card').hidden=x!==m;err(x+'Err','')});err('resetMsg','');const c=$('#'+m+'Card');c.classList.remove('shake');const i=c.querySelector('input');if(i)setTimeout(()=>i.focus(),60)}
-function showKey(k,cb,t){const o=document.createElement('div');o.className='ov';o.style.zIndex=160;
-  o.innerHTML=`<div class="modal"><div class="m-head"><div><h3>${t||'Save your recovery key'}</h3><p>This is the only way to reset a forgotten password. It is shown once. Write it down or screenshot it and keep it safe.</p></div></div><div class="res big" style="text-align:center"><b class="mono" style="letter-spacing:.08em">${k}</b></div><label class="fld chk" style="margin-top:14px"><input type="checkbox" id="rkOk"><span>I have saved my recovery key</span></label><div class="form-actions"><button class="btn" type="button" id="rkCopy">Copy</button><button class="btn primary" type="button" id="rkGo" disabled>Continue</button></div></div>`;
+function mode(m){['login','signup','reset'].forEach(x=>{$('#'+x+'Card').hidden=x!==m;err(x+'Err','')});$$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));const c=$('#'+m+'Card');c.classList.remove('shake');const i=c.querySelector('input');if(i)setTimeout(()=>i.focus(),60)}
+function showKeys(ks,cb,t){const o=document.createElement('div');o.className='ov';o.style.zIndex=160;
+  o.innerHTML=`<div class="modal"><div class="m-head"><div><h3>${t||'Save your 3 recovery keys'}</h3><p>If you forget your password, any one of these keys can reset it. Each key works only once. Write them down or screenshot them and keep them safe. They are shown only now.</p></div></div><div class="act-list">${ks.map((k,i)=>`<div class="res"><span>Key ${i+1}</span><b class="mono" style="letter-spacing:.06em">${k}</b></div>`).join('')}</div><label class="fld chk" style="margin-top:14px"><input type="checkbox" id="rkOk"><span>I have saved all 3 keys</span></label><div class="form-actions"><button class="btn" type="button" id="rkCopy">Copy all</button><button class="btn primary" type="button" id="rkGo" disabled>Continue</button></div></div>`;
   document.body.appendChild(o);const ok=o.querySelector('#rkOk'),go=o.querySelector('#rkGo');ok.onchange=()=>{go.disabled=!ok.checked};
-  o.querySelector('#rkCopy').onclick=()=>{try{navigator.clipboard.writeText(k).then(()=>toast('Copied','good'))}catch(e){}};go.onclick=()=>{o.remove();cb&&cb()}}
-async function newRecovery(u,A){const k=mkKey(),a=A[u];a.rs=mkSalt();a.rh=await hashPw(normK(k),a.rs);delete a.nk;putAcc(A);return k}
+  o.querySelector('#rkCopy').onclick=()=>{try{navigator.clipboard.writeText(ks.map((k,i)=>'Key '+(i+1)+': '+k).join('\n')).then(()=>toast('Copied','good'))}catch(e){}};go.onclick=()=>{o.remove();cb&&cb()}}
+async function newRecovery(u,A){const ks=[mkKey(),mkKey(),mkKey()],a=A[u];a.rk=[];for(const k of ks){const sl=mkSalt();a.rk.push({s:sl,h:await hashPw(normK(k),sl)})}delete a.rs;delete a.rh;delete a.nk;delete a.e;putAcc(A);return ks}
 async function enter(u){
   const A=getAcc(),a=A[u];CUR=u;KEY=a.dk;S=loadState();try{sessionStorage.setItem('bkms.auth',u)}catch(e){}
-  unlock();if(a.nk){const k=await newRecovery(u,A);showKey(k,null,'Your new recovery key')}
+  unlock();if(a.nk){showKeys(await newRecovery(u,A),null,'Save your 3 recovery keys')}
 }
 async function chgPw(p){
   if(p.length<6){toast('Password needs at least 6 characters','bad');return}
   const A=getAcc(),a=A[CUR];if(!a)return;a.s=mkSalt();a.h=await hashPw(p,a.s);putAcc(A);toast('Password changed','good');
 }
-const findU=(A,v)=>{v=String(v).trim().toLowerCase();return A[v]?v:Object.keys(A).find(k=>A[k].e===v)};
-const getPend=()=>{try{return JSON.parse(sessionStorage.getItem('bkms.pend'))}catch(e){return null}};
-const setPend=v=>{try{v?sessionStorage.setItem('bkms.pend',JSON.stringify(v)):sessionStorage.removeItem('bkms.pend')}catch(e){}};
-const mask=e=>e.replace(/^(.).*(@.*)$/,'$1***$2');
-let lastSend=0;
-async function setEmail(v){v=v.toLowerCase();const A=getAcc();
-  if(!EMRE.test(v)){toast('Enter a valid email address','bad');return}
-  if(Object.keys(A).some(k=>k!==CUR&&A[k].e===v)){toast('That email is already used','bad');return}
-  A[CUR].e=v;putAcc(A);toast('Recovery email saved','good')}
 Object.assign(FORMS,{
   login:async f=>{const u=f.elements.user.value.trim().toLowerCase(),A=getAcc(),a=A[u];if(blocked('loginErr'))return;
     if(a&&await hashPw(f.elements.pass.value,a.s)===a.h){fails=0;enter(u);return}
     failed();err('loginErr','Wrong username or password. Try again.');shake(f);f.elements.pass.select()},
-  signup:async f=>{const g=k=>f.elements[k].value.trim(),u=g('user').toLowerCase(),em=g('email').toLowerCase(),p=f.elements.pass.value,A=getAcc();
-    const bad=!/^[a-z0-9_.-]{3,24}$/.test(u)?'Username: 3-24 letters, numbers, . _ -':A[u]?'That username is already taken.':!EMRE.test(em)?'Enter a valid email address.':Object.values(A).some(x=>x.e===em)?'That email is already used.':p.length<6?'Password needs at least 6 characters.':p!==f.elements.pass2.value?'Passwords do not match.':'';
+  signup:async f=>{const g=k=>f.elements[k].value.trim(),u=g('user').toLowerCase(),p=f.elements.pass.value,A=getAcc();
+    const bad=!/^[a-z0-9_.-]{3,24}$/.test(u)?'Username: 3-24 letters, numbers, . _ -':A[u]?'That username is already taken.':p.length<6?'Password needs at least 6 characters.':p!==f.elements.pass2.value?'Passwords do not match.':'';
     if(bad){err('signupErr',bad);shake(f);return}
-    const s=mkSalt();A[u]={s,h:await hashPw(p,s),dk:'bkms.v1.'+u,e:em,t:Date.now()};
+    const sl=mkSalt();A[u]={s:sl,h:await hashPw(p,sl),dk:'bkms.v1.'+u,t:Date.now()};
     KEY=A[u].dk;S=emptyData();Object.assign(S.settings,{kiln:g('kiln')||'My Brick Kiln',admin:g('name')||u,user:u,pass:''});
     try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
-    const k=await newRecovery(u,A);f.reset();showKey(k,()=>enter(u),'Account created. Save your recovery key')},
-  reset:async f=>{const A=getAcc(),u=findU(A,f.elements.ident.value),a=A[u],c=f.elements.code.value.replace(/\s/g,''),p=f.elements.pass.value;if(blocked('resetErr'))return;
-    let ok=false;
-    if(a&&/^\d{6}$/.test(c)){const P=getPend();if(P&&P.u===u&&Date.now()<P.exp&&P.tries<5){P.tries++;setPend(P);ok=await hashPw(c,P.s)===P.h}}
-    else if(a&&a.rh&&c)ok=await hashPw(normK(c),a.rs)===a.rh;
-    if(!ok){failed();err('resetErr','Account or code is not correct, or the code expired.');shake(f);return}
+    const ks=await newRecovery(u,A);f.reset();showKeys(ks,()=>enter(u),'Account created. Save your 3 recovery keys')},
+  reset:async f=>{const u=f.elements.user.value.trim().toLowerCase(),p=f.elements.pass.value,A=getAcc(),a=A[u];if(blocked('resetErr'))return;
+    let ok=false;if(a){const L=(a.rk||[]).slice();if(a.rh)L.push({s:a.rs,h:a.rh});const kn=normK(f.elements.key.value);for(const x of L){if(kn&&await hashPw(kn,x.s)===x.h){ok=true;break}}}
+    if(!ok){failed();err('resetErr','Username or recovery key is not correct.');shake(f);return}
     if(p.length<6||p!==f.elements.pass2.value){err('resetErr',p.length<6?'Password needs at least 6 characters.':'Passwords do not match.');shake(f);return}
-    fails=0;setPend(null);a.s=mkSalt();a.h=await hashPw(p,a.s);const k=await newRecovery(u,A);f.reset();err('resetMsg','');
-    showKey(k,()=>{mode('login');$('#l_user').value=u;toast('Password reset. Sign in with the new password.','good')},'Password reset. Here is your new recovery key')}
+    fails=0;a.s=mkSalt();a.h=await hashPw(p,a.s);const ks=await newRecovery(u,A);f.reset();
+    showKeys(ks,()=>{mode('login');$('#l_user').value=u;toast('Password reset. Sign in with the new password.','good')},'Password reset. Here are 3 new recovery keys')}
 });
-ACT.sendCode=async()=>{const f=$('#resetCard'),A=getAcc(),u=findU(A,f.elements.ident.value),a=A[u],E=window.BKMS_EMAIL||{};err('resetErr','');err('resetMsg','');
-  if(!f.elements.ident.value.trim()){err('resetErr','Enter your username or email first.');return}
-  if(!E.service||!E.template||!E.key){err('resetErr','Emailed codes are not set up on this site. Use your recovery key.');return}
-  if(!a){err('resetErr','No account found with that username or email.');return}
-  if(!a.e){err('resetErr','This account has no email saved. Use your recovery key, then add an email in Preferences.');return}
-  if(Date.now()-lastSend<30000){err('resetErr','Please wait 30 seconds before asking for another code.');return}
-  lastSend=Date.now();const c=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000),sl=mkSalt();
-  try{const r=await fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service_id:E.service,template_id:E.template,user_id:E.key,template_params:{to_email:a.e,username:u,code:c,expires:'10 minutes',app_name:'Brick Kiln Management System'}})});
-    if(!r.ok)throw 0;setPend({u,s:sl,h:await hashPw(c,sl),exp:Date.now()+600000,tries:0});err('resetMsg','Code sent to '+mask(a.e)+'. It is valid for 10 minutes.')}
-  catch(e){lastSend=0;err('resetErr','Could not send the email. Check your internet, or use your recovery key.')}};
 ACT.authMode=el=>mode(el.dataset.m);
-ACT.newKey=async()=>{const A=getAcc();if(!A[CUR])return;showKey(await newRecovery(CUR,A),null,'Your new recovery key')};
+ACT.eye=el=>{const i=el.parentNode.querySelector('input');i.type=i.type==='password'?'text':'password'};
+ACT.newKey=async()=>{const A=getAcc();if(!A[CUR])return;showKeys(await newRecovery(CUR,A),null,'Your 3 new recovery keys')};
 
 /* ================= lock / unlock ================= */
 let lastAct=Date.now();
