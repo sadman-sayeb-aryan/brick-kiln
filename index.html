@@ -1058,6 +1058,7 @@ function vKiln(){
   const pace=sum(lastProd(7),p=>p.fired)/7/cap||0,circuit=pace?NC()/pace:0,coal=t.fired/1000*S.settings.coalKg/1000;
   const rows=Array.from({length:NC()},(_,i)=>i).sort((a,b)=>dOf(a)-dOf(b)).map(i=>`<tr><td><b>C${i+1}</b></td><td><span class="st-${stOf(i)}"><i class="sw"></i></span>${ST_NAME[stOf(i)]}</td><td class="r mono"><span data-temp="${i}">${tOf(i)}</span>°C</td><td class="r">${N(bricksIn(i))}</td><td class="r"><input type="number" min="0" inputmode="numeric" data-cap="${i}" value="${capOf(i)}" aria-label="Bricks in chamber ${i+1}" style="width:96px;padding:7px;font-size:16px;text-align:right;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit"></td><td class="r">${UI.selMode?`<div class="acts"><button type="button" class="pick ${UI.sel.has(i)?'on':''}" data-act="chamber" data-i="${i}" aria-label="Select chamber ${i+1}" aria-pressed="${UI.sel.has(i)}">${UI.sel.has(i)?ico('check'):''}</button></div>`:xbtn('chamber','arrow','Open chamber','data-i="'+i+'"')}${xbtn('chDel','trash','Remove chamber C'+(i+1),`data-i="${i}"`)}</td></tr>`);
   return vhead('Kiln control',UI.selMode?'Tap chambers to select them, then apply a change to all at once.':NC()+' chambers. Tap one for details, or select several to manage them together.',btn('chAdd','Add chamber','plus')+`<span class="live" style="align-self:center">Live temperatures</span>${btn('selMode',UI.selMode?'Done selecting':'Select chambers',UI.selMode?'x':'check')}${btn('advance',firing().length>1?'Advance all fires':'Advance fire to C'+(lead()+2>16?1:lead()+2),'flame','primary')}`)+selBar()+`
+  ${card('3D kiln','<div id="k3d"></div>',{sub:'Fire and chambers, live from your records'})}
   <div class="kiln-grid">
     ${card('Chamber ring',kilnSvg(false)+'<div style="margin-top:8px">'+kilnLegend()+'</div>',{sub:'Colours show what each chamber is doing right now'})}
     <div class="stack">
@@ -2519,6 +2520,83 @@ setInterval(()=>{const c=$('#clock');if(c){const d=new Date();c.textContent=pad(
 setInterval(liveTick,2500);
 setInterval(()=>{if(!UI.locked&&S.settings.lock>0&&Date.now()-lastAct>S.settings.lock*60000)lock()},15000);
 setInterval(()=>{if(!UI.locked)chrome()},60000);
+/* 3D kiln with fire for the Kiln control page. Plain canvas, no libraries. */
+(function(){
+let yaw=.5,sel=null,box,cv,c,bar,raf,hits=[],down;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches,PITCH=.62;
+const TINT={fire:'#ff4a1c',pre:'#ff8a2b',warm:'#ffc247',loaded:'#a8663c',loading:'#1fb5ad',empty:'#a99686',unload:'#3c97f2',cool:'#8567f6',repair:'#666'};
+function mount(){
+  const el=document.getElementById('k3d');if(!el||el===box)return;
+  box=el;el.innerHTML='<canvas style="width:100%;height:min(62vw,420px);min-height:260px;display:block;border-radius:14px;background:linear-gradient(#1b1020,#4a2414);touch-action:pan-y;cursor:grab" aria-label="3D view of the kiln. Use the chamber ring below for keyboard access."></canvas><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"></div>';
+  cv=el.firstChild;bar=el.lastChild;c=cv.getContext('2d');
+  cv.onpointerdown=e=>{down={x:e.clientX,y:e.clientY,yaw,moved:false};cv.setPointerCapture(e.pointerId)};
+  cv.onpointermove=e=>{if(!down)return;const d=e.clientX-down.x;if(Math.abs(d)>6)down.moved=true;if(down.moved){yaw=down.yaw+d*.01;if(still)draw(0)}};
+  cv.onpointercancel=()=>down=null;
+  cv.onpointerup=e=>{if(down&&!down.moved){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    for(let k=hits.length-1;k>=0;k--){c.beginPath();path(hits[k].p);if(c.isPointInPath(x*cv.width/r.width,y*cv.height/r.height)){sel=hits[k].i;controls();break}}if(still)draw(0)}down=null};
+  controls();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+function controls(){
+  if(sel!=null&&sel>=NC())sel=null;
+  if(sel==null){bar.textContent='Drag to turn the kiln. Tap a chamber to light or put out its fire.';return}
+  const on=stOf(sel)==='fire';
+  bar.innerHTML=`<b>C${sel+1}: ${ST_NAME[stOf(sel)]}, ${tOf(sel)}°C</b><button type="button" class="btn primary">${on?'Put out fire':'Light fire'}</button><button type="button" class="btn">Chamber details</button>`;
+  const b=bar.querySelectorAll('button');
+  b[0].onclick=()=>{setChambers([sel],on?(ST_AT[slot(sel)]==='fire'?'cool':'auto'):'fire');save();box=null;refresh();mount()};
+  b[1].onclick=()=>openChamber(sel);
+}
+function path(p){p.forEach((q,k)=>k?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));c.closePath()}
+function proj(x,y,z){
+  const X=x*Math.cos(yaw)-z*Math.sin(yaw),Z=x*Math.sin(yaw)+z*Math.cos(yaw),
+  Y=y*Math.cos(PITCH)-Z*Math.sin(PITCH),D=Z*Math.cos(PITCH)+y*Math.sin(PITCH),f=Math.min(cv.width,cv.height*1.6)/410*(700/(700-D));
+  return[cv.width/2+X*f,cv.height*.66-Y*f,D,f];
+}
+function mix(a,b,u){return[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]}
+function bricks(p){c.strokeStyle='rgba(235,205,180,.38)';c.lineWidth=1;const R=6;c.beginPath();
+  for(let r=0;r<R;r++){const l=mix(p[0],p[3],r/R),m=mix(p[1],p[2],r/R),l2=mix(p[0],p[3],(r+1)/R),m2=mix(p[1],p[2],(r+1)/R);c.moveTo(...l);c.lineTo(...m);
+    for(let k=(r%2?.5:1)/4;k<1;k+=.25){c.moveTo(...mix(l,m,k));c.lineTo(...mix(l2,m2,k))}}c.stroke()}
+function glow(q,r,col){const g=c.createRadialGradient(q[0],q[1],0,q[0],q[1],r);g.addColorStop(0,col);g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(q[0]-r,q[1]-r,2*r,2*r)}
+function draw(t){
+  const r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(r.width*d),h=Math.round(r.height*d);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  c.clearRect(0,0,w,h);hits=[];
+  const n=NC(),items=[];
+  c.fillStyle='#6b4a30';c.beginPath();for(let k=0;k<48;k++){const q=proj(Math.cos(k/7.64)*205,0,Math.sin(k/7.64)*150);k?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])}c.fill();
+  const face=(pts,col,shade,i,extra)=>{const p=pts.map(v=>proj(...v));items.push({z:p.reduce((s,q)=>s+q[2],0)/p.length,run(){
+    c.beginPath();path(p);c.fillStyle=col;c.fill();c.fillStyle=`rgba(0,0,0,${shade})`;c.fill();c.strokeStyle='rgba(0,0,0,.35)';c.stroke();if(i!=null)hits.push({i,p});if(pts[0][1]!==pts[2][1])bricks(p);if(extra)extra(p)}})};
+  const pt=(a,k,y)=>[Math.cos(a)*150*k,y,Math.sin(a)*100*k];
+  for(let i=0;i<n;i++){
+    const a=i/n*6.2832,b=(i+1)/n*6.2832,m=(a+b)/2,st=stOf(i),on=st==='fire',H=36;
+    face([pt(a,1,0),pt(b,1,0),pt(b,1,H),pt(a,1,H)],'#a84526',.22-.2*Math.sin(m+yaw),i);
+    face([pt(a,.66,0),pt(b,.66,0),pt(b,.66,H),pt(a,.66,H)],'#8c361f',.25,i);
+    for(const e of[a,b])face([pt(e,.66,0),pt(e,1,0),pt(e,1,H),pt(e,.66,H)],'#7a2f1b',.3,i);
+    face([pt(a,.66,H),pt(b,.66,H),pt(b,1,H),pt(a,1,H)],'#8d7b69',sel===i?0:.06+(i%3)*.05,i,p=>{if(sel===i){c.strokeStyle='#fff';c.lineWidth=3*d;c.stroke();c.lineWidth=1}
+      for(const u of[.25,.5,.75])for(const v of[.3,.7]){const a1=mix(p[0],p[1],u),a2=mix(p[3],p[2],u),q=mix(a1,a2,v);
+        c.fillStyle=on?'#ffb52e':TINT[st];c.beginPath();c.ellipse(q[0],q[1],3.2*d,2*d,0,0,7);c.fill();c.strokeStyle='#2a1a12';c.stroke()}
+      c.fillStyle='#fff';c.font=`700 ${11*d}px sans-serif`;c.textAlign='center';c.fillText('C'+(i+1),p.reduce((s,q)=>s+q[0],0)/4,p.reduce((s,q)=>s+q[1],0)/4+4*d)});
+    /* fire door */
+    const door=pt(m,1.01,12);
+    if(Math.sin(m+yaw)>0){const q=proj(...door);items.push({z:q[2]+8,run(){const s=q[3]*7;c.fillStyle=on?'#ffb52e':'#24100a';c.beginPath();c.arc(q[0],q[1],s,Math.PI,0);c.lineTo(q[0]+s,q[1]+s*1.4);c.lineTo(q[0]-s,q[1]+s*1.4);c.fill();
+      if(on){c.globalCompositeOperation='lighter';glow(q,s*4,'rgba(255,110,20,.6)');c.globalCompositeOperation='source-over'}}})}
+    if(on){const base=proj(...pt(m,.83,H));items.push({z:base[2]+20,run(){c.globalCompositeOperation='lighter';glow(base,45*base[3],'rgba(255,90,10,.45)');
+      for(let k=0;k<34;k++){const u=(t*(.7+k%5*.12)+k*.137)%1,q=proj(...pt(m+Math.sin(k*7.3)*.1*(1-u),.83+Math.sin(k*3.1)*.11*(1-u),H+u*32));
+        glow(q,(7*(1-u)+2)*q[3],`rgba(255,${Math.round(220-180*u)},${Math.round(60*(1-u))},${.8*(1-u)})`)}
+      c.globalCompositeOperation='source-over'}})}
+  }
+  for(let k=0;k<10;k++){const a=k*.628+.3,x=Math.cos(a)*180,z=Math.sin(a)*128,V=(dx,dy,dz)=>[x+dx,dy,z+dz];
+    for(const[x1,z1,x2,z2]of[[-11,-6,11,-6],[11,-6,11,6],[11,6,-11,6],[-11,6,-11,-6]])face([V(x1,0,z1),V(x2,0,z2),V(x2,14,z2),V(x1,14,z1)],'#b5512c',.15);
+    face([V(-11,14,-6),V(11,14,-6),V(11,14,6),V(-11,14,6)],'#c2633a',0)}
+  const base=proj(0,0,0),top=proj(0,190,0);
+  items.push({z:base[2],run(){c.fillStyle='#93391f';c.beginPath();path([[base[0]-13*base[3],base[1]],[base[0]+13*base[3],base[1]],[top[0]+8*top[3],top[1]],[top[0]-8*top[3],top[1]]]);c.fill();
+    c.strokeStyle='rgba(235,205,180,.45)';c.beginPath();for(let k=1;k<24;k++){const u=k/24,q=mix(base,top,u),hw=13*base[3]+(8*top[3]-13*base[3])*u;c.moveTo(q[0]-hw,q[1]);c.lineTo(q[0]+hw,q[1])}c.stroke();
+    c.fillStyle='#3a2218';c.fillRect(top[0]-10*top[3],top[1]-5*top[3],20*top[3],8*top[3]);
+    if(firing().length)for(let k=0;k<9;k++){const u=(t*.18+k/9)%1;glow(proj(u*u*45,190+u*40,0),(8+u*24)*top[3],`rgba(190,180,175,${.5*(1-u)})`)}}});
+  items.sort((a,b)=>a.z-b.z).forEach(o=>o.run());
+}
+function loop(ms){if(!cv.isConnected){box=null;return}if(!document.hidden)draw(ms/1000);if(!still)raf=requestAnimationFrame(loop)}
+new MutationObserver(mount).observe(document.getElementById('view'),{childList:true,subtree:true});
+mount();
+})();
 })();
 </script>
 
