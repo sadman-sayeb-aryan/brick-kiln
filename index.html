@@ -543,6 +543,7 @@ kbd{font:600 .72rem var(--f-mono);padding:2px 7px;border-radius:7px;background:v
       <button class="link" type="button" data-act="signOut" id="swAcct" hidden style="justify-self:center">Not you? Sign out of this device</button>
       <div class="login-err" id="loginErr" role="alert"></div>
       <button class="btn primary block lg" type="submit"><span>Open console</span></button>
+      <button class="btn block lg" type="button" id="faceBtn" data-act="faceUnlock" style="justify-content:center;background:#fff;color:#2B1A12;border-color:#E4CFBE" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M8.5 9v1.5M15.5 9v1.5M12 9v4h-1M8.5 16c2 1.700 5 1.700 7 0"/></svg><span id="faceLbl">Unlock with face</span></button>
       <p class="safe"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Your data stays on this device</p>
     </form>
     <form class="login-card" id="signupCard" data-form="signup" autocomplete="on" hidden>
@@ -2282,14 +2283,14 @@ ACT.signOut=async()=>{
   if(!confirm('Sign out of this device?'))return;
   try{clearTimeout(pushT);await push()}catch(e){}
   try{await sb.auth.signOut()}catch(e){}
-  try{sessionStorage.removeItem('bkms.auth');localStorage.removeItem('bkms.lastEmail');if(UIDU&&!metaGet().dirty)localStorage.removeItem(KEY)}catch(e){}
+  try{faceDrop(CUR);localStorage.removeItem('bkms.locked');sessionStorage.removeItem('bkms.auth');localStorage.removeItem('bkms.lastEmail');if(UIDU&&!metaGet().dirty)localStorage.removeItem(KEY)}catch(e){}
   location.reload();
 };
 
 /* ================= lock / unlock ================= */
 let lastAct=Date.now();
 function unlock(quiet){
-  UI.locked=false;try{sessionStorage.setItem('bkms.auth','1')}catch(e){}
+  UI.locked=false;try{sessionStorage.setItem('bkms.auth','1');localStorage.removeItem('bkms.locked')}catch(e){}
   const lg=$('#login');em.classList.remove('over');
   $('#app').hidden=false;buildSide();
   const want=location.hash.slice(1);go(VIEWS[want]?want:'dashboard',true);
@@ -2297,11 +2298,11 @@ function unlock(quiet){
   lastAct=Date.now();
 }
 function lock(){
-  UI.locked=true;try{sessionStorage.removeItem('bkms.auth')}catch(e){}
+  UI.locked=true;try{sessionStorage.removeItem('bkms.auth');localStorage.setItem('bkms.locked','1')}catch(e){}
   while(modals.length)modals[modals.length-1].close();
   $('#notif').hidden=true;$('#app').hidden=true;
   const lg=$('#login');lg.hidden=false;lg.classList.remove('out');em.classList.add('over');
-  mode('login');const sw=$('#swAcct');if(sw)sw.hidden=!CUR;const p=$('#l_pass');p.value='';$('#l_user').value=CUR||'';setTimeout(()=>(CUR?p:$('#l_user')).focus(),80);
+  mode('login');faceScreen(false);const sw=$('#swAcct');if(sw)sw.hidden=!CUR;const p=$('#l_pass');p.value='';$('#l_user').value=CUR||'';setTimeout(()=>(CUR?p:$('#l_user')).focus(),80);
 }
 function buildWall(){
   const cols=['#C8341A','#D8451F','#E4572A','#F0642A','#B52D17','#FF8A2B'],acc=['#0E9594','#6D4DF2','#FFB62E','#DB3C75'];let h='';
@@ -2339,6 +2340,60 @@ addEventListener('hashchange',()=>{if(!UI.locked){const id=location.hash.slice(1
 addEventListener('resize',sizeCanvas);
 ['mousemove','keydown','click','touchstart'].forEach(ev=>addEventListener(ev,()=>{lastAct=Date.now()},{passive:true}));
 
+/* ================= Face ID / device unlock (WebAuthn) =================
+   The phone or computer checks the face or fingerprint itself. The app never sees or stores it.
+   This unlocks an already signed-in device; the account is still protected by email + password. */
+const FK='bkms.face.';
+const FACE_NAME=/iPhone|iPad/.test(navigator.userAgent)?'Face ID':/Mac/.test(navigator.userAgent)?'Touch ID':'face or fingerprint';
+const faceGet=e=>{try{return JSON.parse(localStorage.getItem(FK+String(e).toLowerCase()))}catch(x){return null}};
+const faceDrop=e=>{try{localStorage.removeItem(FK+String(e).toLowerCase())}catch(x){}};
+let faceOK=false,faceBusy=false;
+const faceReady=(async()=>{try{faceOK=!!(window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}catch(e){}})();
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function faceEnrol(){
+  if(!faceOK){toast('This device or browser has no face or fingerprint unlock set up','warn');return}
+  const email=CUR,uid=UIDU;
+  try{
+    const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'Brick Kiln'},user:{id:rnd(16),name:email,displayName:S.settings.admin||email},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},timeout:60000}});
+    localStorage.setItem(FK+email.toLowerCase(),JSON.stringify({id:b64(c.rawId),uid,email}));
+    toast(FACE_NAME+' is on for this device','good');if(!UI.locked)refresh();
+  }catch(e){toast('Setup was cancelled or did not work. Try again from Preferences.','warn')}
+}
+async function faceUnlock(auto){
+  const rec=faceGet(CUR);if(!rec||faceBusy)return;
+  faceBusy=true;err('loginErr','');
+  try{
+    const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:unb64(rec.id),transports:['internal']}],userVerification:'required',timeout:60000}});
+    /* bit 4 of the flags byte = the device really verified the person */
+    if(!(new Uint8Array(a.response.authenticatorData)[32]&4))throw new Error('not verified');
+    let user=null;try{user=(await sb.auth.getSession()).data.session.user}catch(e){}
+    if(!user&&!navigator.onLine)user={id:rec.uid,email:rec.email};
+    if(!user||user.id!==rec.uid){err('loginErr','Your sign-in has expired. Enter your password once.')}
+    else if(!(await enter(user)))err('loginErr','Could not load your data. Check your internet connection.');
+  }catch(e){if(!auto)err('loginErr',FACE_NAME+' did not work. Try again or use your password.')}
+  faceBusy=false;
+}
+/* show the button on the sign-in screen, and start the scan straight away if asked */
+async function faceScreen(auto){
+  await faceReady;
+  const show=!!(faceOK&&CUR&&faceGet(CUR));
+  $('#faceBtn').hidden=!show;
+  if(show&&auto&&UI.locked)faceUnlock(true);
+}
+async function offerFace(){
+  await faceReady;
+  if(!faceOK||UI.locked||faceGet(CUR))return;
+  try{if(localStorage.getItem('bkms.faceAsked.'+CUR))return;localStorage.setItem('bkms.faceAsked.'+CUR,'1')}catch(e){}
+  ask({title:'Turn on '+FACE_NAME+'?',msg:'Next time, open the app on this device without typing your password. Anyone who can unlock this device with '+FACE_NAME+' or its PIN can open it too.',yes:'Turn on'},faceEnrol);
+}
+ACT.faceUnlock=()=>faceUnlock(false);
+ACT.faceOn=()=>faceEnrol();
+ACT.faceOff=()=>{faceDrop(CUR);toast(FACE_NAME+' is off for this device','info');refresh()};
+['login','signup'].forEach(k=>{const run=FORMS[k];FORMS[k]=async f=>{await run(f);offerFace()}});
+VIEWS.preferences=()=>{const on=!!faceGet(CUR);return vPreferences()+card(FACE_NAME+' unlock',`<p class="hint" style="margin-bottom:12px">${!faceOK?'Not available in this browser or device. Set up a screen lock with face or fingerprint first.':on?'On for this device. Your password still works as a backup.':'Open the app on this device with a scan instead of your password.'}</p>${faceOK?btn(on?'faceOff':'faceOn',on?'Turn off':'Turn on','lock',on?'':'primary'):''}`,{cls:'face-card'})};
+
 /* ================= start ================= */
 S=seedData();
 try{const th=localStorage.getItem('bkms.theme');if(th)document.documentElement.setAttribute('data-theme',th)}catch(e){}
@@ -2347,9 +2402,12 @@ buildWall();sizeCanvas();emLoop();
   if(!sb){em.classList.add('over');mode('login');err('loginErr',NOSVC);return}
   if(REC){em.classList.add('over');mode('recover');return}
   let ses=null;try{const r=await sb.auth.getSession();ses=r.data.session}catch(e){}
-  if(ses&&ses.user&&await enter(ses.user,true))return;
+  let held=false;try{held=localStorage.getItem('bkms.locked')==='1'}catch(e){}
+  const who=(ses&&ses.user&&ses.user.email)||'';
+  if(who&&!held&&!faceGet(who)&&await enter(ses.user,true))return;
   em.classList.add('over');mode('login');
-  try{const le=localStorage.getItem('bkms.lastEmail');if(le){$('#l_user').value=le;CUR=le}}catch(e){}
+  try{const le=who||localStorage.getItem('bkms.lastEmail');if(le){$('#l_user').value=le;CUR=le;$('#swAcct').hidden=!who}}catch(e){}
+  $('#faceLbl').textContent='Unlock with '+FACE_NAME;faceScreen(true);
 })();
 setInterval(()=>{if(!UI.locked&&UIDU)pullNow(false)},45000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!UI.locked&&UIDU)pullNow(false)});
