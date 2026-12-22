@@ -2541,5 +2541,18 @@ setInterval(()=>{if(!UI.locked)chrome()},60000);
 let dp=null;const ib=document.getElementById('installBtn');addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;ib.hidden=false});ib.onclick=async()=>{if(!dp)return;dp.prompt();await dp.userChoice;dp=null;ib.hidden=true};addEventListener('appinstalled',()=>{ib.hidden=true});
 if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))})();
 </script>
+<style>.sup{display:grid;gap:8px;justify-items:center;text-align:center;margin-top:14px;padding-top:12px;border-top:2px dashed #d2441f55}
+.sup b{font-size:.85rem}.sup div{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.sup a{display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border-radius:99px;color:#fff;font-weight:700;font-size:.85rem;text-decoration:none}
+.sup svg{width:17px;height:17px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sup p{font-weight:800;font-size:.8rem;background:linear-gradient(90deg,#d2441f,#e06a0b,#db3c75,#7a55f5);-webkit-background-clip:text;background-clip:text;color:transparent}
+.main>.sup{margin:10px 16px 100px}</style>
+<script>(()=>{let bn=false;try{bn=localStorage.getItem('bkms.lang')==='bn'}catch(e){}
+const html=`<b>${bn?'গ্রাহক সহায়তা':'Customer support'}</b><div>
+<a style="background:linear-gradient(135deg,#c8341a,#f0642a)" href="mailto:sadmansayebaryan@gmail.com?subject=Brick%20Kiln%20App%20support" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>${bn?'ইমেইল':'Email'}</a>
+<a style="background:linear-gradient(135deg,#0f6b3c,#1e9a58)" href="https://wa.me/8801796954644" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M3 21l1.7-5A9 9 0 1 1 8 19.4z"/><path d="M9 9c0 3 3 6 6 6l1-1.5-2-1-1 .8c-1-.4-1.9-1.3-2.3-2.3l.8-1-1-2z"/></svg>WhatsApp</a></div>
+<p>© 2026 Sadman Sayeb Aryan. All rights reserved.</p>`;
+const add=host=>{const d=document.createElement('div');d.className='sup';d.setAttribute('data-nt','');d.innerHTML=html;host.appendChild(d)};
+document.querySelectorAll('.login-card, #app .main').forEach(add)})();</script>
 <div id="syncPill" role="status" aria-live="polite"></div>
 </body></html>
