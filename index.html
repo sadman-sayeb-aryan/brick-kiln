@@ -3,7 +3,7 @@
 <title>Brick Kiln Management System</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap">
 <style>
 /* Layout concept: dark brick-wall sidebar + warm paper workspace; colourful gradient tiles; a live kiln ring as the hero object. */
 :root{
@@ -370,6 +370,22 @@ kbd{font:600 .72rem var(--f-mono);padding:2px 7px;border-radius:7px;background:v
 .set-sec{display:grid;gap:14px}
 .set-sec+.set-sec{margin-top:6px}
 
+/* multi-chamber + pdf */
+.legend i.sw{background:var(--cc)}.gauge-v b span{display:inline;font-size:inherit;color:inherit}
+.st-repair{--cc:#5B6472}
+.kiln .cell.sel rect{stroke:var(--fg);stroke-width:4;transform:scale(1.1)}
+.kiln .tick circle{fill:var(--fg)}.kiln .tick path{fill:none;stroke:var(--bg);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.selbar{display:grid;gap:12px;margin-bottom:18px;border-color:var(--brick)}
+.selbar .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.selbar .row>b{margin-right:auto;font-family:var(--f-display);font-size:1.05rem}
+.selbar select,.selbar input{padding:9px 11px;border-radius:11px;border:1px solid var(--line);background:var(--surface);min-width:0;font-size:16px}
+.selbar input{flex:1 1 180px}
+.pick{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center}
+.pick.on{background:var(--brick);border-color:transparent;color:#fff}
+.pdf-prev{display:block;width:100%;max-height:52dvh;object-fit:contain;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.rep{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.rep>div:first-child{flex:1 1 200px}
+
 /* ===== keyframes ===== */
 @keyframes rise{from{opacity:0;transform:translateY(22px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
@@ -669,7 +685,7 @@ function emptyData(){const s=seedData();s.sample=false;['production','inventory'
 function loadState(){try{const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&o.settings&&o.production)return o}}catch(e){}return seedData()}
 
 /* ================= model helpers ================= */
-const UI={view:'dashboard',orderFilter:'All',finRange:30,tool:'bricks',locked:true,live:true};
+const UI={selMode:false,sel:new Set(),repRange:'30',view:'dashboard',orderFilter:'All',finRange:30,tool:'bricks',locked:true,live:true};
 const cust=id=>S.customers.find(c=>c.id===id)||{name:'Unknown customer',phone:'',type:''};
 const oTotal=o=>Math.round(o.qty/1000*o.rate)+(Number(o.transport)||0);
 const oDue=o=>o.status==='Cancelled'?0:Math.max(0,oTotal(o)-o.paid);
@@ -677,6 +693,7 @@ const prodOf=d=>S.production.find(p=>p.date===d);
 const att=w=>(w.att&&w.att.d===today())?w.att.v:null;
 const wGross=w=>w.pay==='piece'?Math.round(w.bricks/1000*w.rate):w.pay==='daily'?Math.round(w.days*w.rate):w.rate;
 const wNet=w=>Math.max(0,wGross(w)-(w.advance||0));
+const keepSlip=w=>{w.last={date:today(),gross:wGross(w),advance:w.advance||0,net:wNet(w),bricks:w.bricks,days:w.days}};
 const logAct=(msg,kind)=>{S.log.unshift({t:Date.now(),msg,kind:kind||'info'});if(S.log.length>40)S.log.length=40};
 const addTxn=(type,cat,note,amount,date)=>S.txns.push({id:nid(),date:date||today(),type,cat,note,amount:Number(amount)||0});
 const inRange=(d,days)=>d>=daysAgo(days-1);
@@ -694,12 +711,18 @@ const avatar=(name,cls)=>`<span class="avatar ${cls||''}" style="--ag:${GRADS[ha
 /* kiln model: 16 chambers, the fire front moves round the ring */
 const ST_AT=['fire','pre','pre','warm','loaded','loaded','loaded','loading','loading','loading','empty','unload','unload','cool','cool','cool'];
 const BASE_T=[985,720,520,260,32,32,32,30,30,30,30,210,120,380,600,800];
-const ST_NAME={fire:'Firing',pre:'Pre-heating',warm:'Warming up',loaded:'Loaded, waiting',loading:'Being loaded',empty:'Empty',unload:'Unloading',cool:'Cooling'};
+const ST_NAME={repair:'Under repair',fire:'Firing',pre:'Pre-heating',warm:'Warming up',loaded:'Loaded, waiting',loading:'Being loaded',empty:'Empty',unload:'Unloading',cool:'Cooling'};
 let live=BASE_T.slice();
 const dOf=i=>((i-S.fireAt)%16+16)%16;
-const stOf=i=>ST_AT[dOf(i)];
-const tOf=i=>Math.round(live[dOf(i)]);
-const bricksIn=i=>{const d=dOf(i),s=ST_AT[d];return s==='empty'?0:s==='loading'?Math.round(S.settings.cap*[.85,.5,.15][d-7]):S.settings.cap};
+const ovr=i=>S.ovr&&S.ovr[i];
+const stOf=i=>ovr(i)||ST_AT[dOf(i)];
+/* typical temperature for a chamber whose stage was set by hand */
+const ST_TEMP={fire:985,pre:620,warm:260,loaded:32,loading:30,empty:30,unload:160,cool:600,repair:30};
+const tOf=i=>{const o=ovr(i);if(!o||o===ST_AT[dOf(i)])return Math.round(live[dOf(i)]);return Math.round(ST_TEMP[o]*(live[0]/BASE_T[0]))};
+const firing=()=>Array.from({length:16},(_,i)=>i).filter(i=>stOf(i)==='fire');
+const lead=()=>stOf(S.fireAt)==='fire'?S.fireAt:(firing()[0]??S.fireAt);
+const firingText=()=>firing().map(i=>'C'+(i+1)).join(', ')||'None';
+const bricksIn=i=>{const d=dOf(i),s=stOf(i);return s==='empty'||s==='repair'?0:s==='loading'?Math.round(S.settings.cap*([.85,.5,.15][d-7]??.5)):S.settings.cap};
 
 /* alerts computed from live data */
 function alerts(){
@@ -894,11 +917,13 @@ const countEl=(v,k)=>`<b data-count="${v}" data-fmt="${k||'num'}">${fmtVal(k||'n
 
 /* ================= kiln drawing ================= */
 function kilnSvg(mini){
-  const cx=320,cy=215,rx=255,ry=148,w=64,h=46;let cells='',flame='';
+  const cx=320,cy=215,rx=255,ry=148,w=64,h=46;let cells='',flame='',marks='';
   for(let i=0;i<16;i++){
     const a=(-90+i*22.5)*Math.PI/180,x=cx+rx*Math.cos(a),y=cy+ry*Math.sin(a),st=stOf(i);
-    cells+=`<g class="cell st-${st}" data-act="chamber" data-i="${i}" tabindex="0" role="button" aria-label="Chamber ${i+1}, ${ST_NAME[st]}, ${tOf(i)} degrees"><rect x="${(x-w/2).toFixed(1)}" y="${(y-h/2).toFixed(1)}" width="${w}" height="${h}" rx="11"/><text class="c-n" x="${x.toFixed(1)}" y="${(y-(mini?-5:3)).toFixed(1)}" text-anchor="middle">C${i+1}</text><text class="c-t" data-temp="${i}" x="${x.toFixed(1)}" y="${(y+13).toFixed(1)}" text-anchor="middle">${tOf(i)}°</text></g>`;
-    if(st==='fire')flame=`<use href="#flame" class="flame" x="${(x-15).toFixed(1)}" y="${(y-h/2-38).toFixed(1)}" width="30" height="38"/>`;
+    const sel=!mini&&UI.selMode&&UI.sel.has(i);
+    cells+=`<g class="cell st-${st}${sel?' sel':''}" ${!mini&&UI.selMode?`aria-pressed="${sel}"`:''} data-act="chamber" data-i="${i}" tabindex="0" role="button" aria-label="Chamber ${i+1}, ${ST_NAME[st]}, ${tOf(i)} degrees"><rect x="${(x-w/2).toFixed(1)}" y="${(y-h/2).toFixed(1)}" width="${w}" height="${h}" rx="11"/><text class="c-n" x="${x.toFixed(1)}" y="${(y-(mini?-5:3)).toFixed(1)}" text-anchor="middle">C${i+1}</text><text class="c-t" data-temp="${i}" x="${x.toFixed(1)}" y="${(y+13).toFixed(1)}" text-anchor="middle">${tOf(i)}°</text></g>`;
+    if(sel)marks+=`<g class="tick" pointer-events="none" transform="translate(${(x+w/2).toFixed(1)} ${(y+h/2).toFixed(1)})"><circle r="10"/><path d="M-4 0l3 3 5-6"/></g>`;
+    if(st==='fire')flame+=`<use href="#flame" class="flame" x="${(x-15).toFixed(1)}" y="${(y-h/2-38).toFixed(1)}" width="30" height="38"/>`;
   }
   const smoke=[0,1,2,3].map(i=>`<circle class="smoke" cx="${318+i*2}" cy="146" r="${9+i*1.5}" style="animation-delay:${i*1.25}s"/>`).join('');
   const bands=[170,190,210,230,250,270,290].map(y=>`<path d="M${305-(y-150)*.045} ${y}H${335+(y-150)*.045}" stroke="rgba(0,0,0,.22)" stroke-width="1.5"/>`).join('');
@@ -909,12 +934,12 @@ function kilnSvg(mini){
   <path d="M299 302 L307 152 L333 152 L341 302Z" fill="url(#gChim)"/>${bands}
   <rect x="304" y="146" width="32" height="8" rx="3" fill="#5a1f0e"/>
   <text class="k-label" x="${cx}" y="326" text-anchor="middle">Fire moves clockwise</text>
-  ${cells}${flame}</svg>`;
+  ${cells}${flame}${marks}</svg>`;
 }
 const kilnLegend=()=>{
-  const order=['fire','pre','warm','loaded','loading','empty','unload','cool'];
+  const order=['fire','pre','warm','loaded','loading','empty','unload','cool','repair'];
   const cnt={};for(let i=0;i<16;i++)cnt[stOf(i)]=(cnt[stOf(i)]||0)+1;
-  return `<div class="legend">${order.map(k=>`<span class="st-${k}"><i class="sw"></i>${ST_NAME[k]} · ${cnt[k]||0}</span>`).join('')}</div>`;
+  return `<div class="legend">${order.filter(k=>k!=='repair'||cnt[k]).map(k=>`<span class="st-${k}"><i class="sw"></i>${ST_NAME[k]} · ${cnt[k]||0}</span>`).join('')}</div>`;
 };
 
 /* ================= dashboard ================= */
@@ -934,7 +959,7 @@ function vDashboard(){
     ['t-sky','Receivables',dues,'kmoney',S.orders.filter(o=>oDue(o)>0).length+' orders with dues',`<div class="meter"><i style="width:${billed?Math.round(100*paidAll/billed):0}%"></i></div>`,'book'],
     ['t-violet','Workers present',present,'num','of '+wn+' on payroll',`<div class="meter"><i style="width:${wn?Math.round(100*present/wn):0}%"></i></div>`,'users']
   ].map(x=>`<div class="tile ${x[0]}"><div class="tile-top"><span>${x[1]}</span>${ico(x[6])}</div>${countEl(x[2],x[3])}<small>${x[4]}</small>${x[5]}</div>`).join('');
-  const al=alerts(),tick=['Fire at chamber C'+(S.fireAt+1)+' · <span data-livet>'+tOf(S.fireAt)+'</span>°C'].concat(['Fired today: '+N(t.fired)+' of '+N(set.target)],al.slice(0,5).map(a=>a.t),['Open orders: '+S.orders.filter(o=>o.status==='Pending'||o.status==='Loaded').length]);
+  const al=alerts(),tick=['Firing: '+firingText()+' · <span data-livet>'+tOf(lead())+'</span>°C'].concat(['Fired today: '+N(t.fired)+' of '+N(set.target)],al.slice(0,5).map(a=>a.t),['Open orders: '+S.orders.filter(o=>o.status==='Pending'||o.status==='Loaded').length]);
   const tk=tick.map((x,i)=>`<span style="--c:${['var(--fire)','var(--sky)','var(--bad)','var(--green)'][i%4]}">${x}</span>`).join('');
   const gt=[['Grade A',sum(l14,p=>p.a),'var(--green)'],['Grade B',sum(l14,p=>p.b),'var(--sky)'],['Grade C',sum(l14,p=>p.c),'var(--fire)'],['Broken',sum(l14,p=>p.broken),'var(--bad)']];
   const trend=lineChart({labels:l14.map(p=>fmtD(p.date)),series:[{name:'Moulded',vals:l14.map(p=>p.molded),color:'var(--sky)'},{name:'Fired',vals:l14.map(p=>p.fired),color:'var(--brick)'}],aria:'Moulded and fired bricks, last 14 days'});
@@ -956,7 +981,7 @@ function vDashboard(){
     </div>
   </div>
   <div class="grid g3">
-    ${card('Kiln at a glance',kilnSvg(true)+`<div class="kv" style="margin-top:6px"><div><span>Fire front</span><b>Chamber C${S.fireAt+1}</b></div><div><span>Temperature</span><b class="mono"><span data-livet>${tOf(S.fireAt)}</span>°C</b></div></div><div style="margin-top:12px">${btn('nav','Open kiln control','arrow','sm','data-go="kiln"')}</div>`,{sub:'Tap a chamber on the kiln page'})}
+    ${card('Kiln at a glance',kilnSvg(true)+`<div class="kv" style="margin-top:6px"><div><span>Chambers firing</span><b>${firingText()}</b></div><div><span>Temperature, C${lead()+1}</span><b class="mono"><span data-livet>${tOf(lead())}</span>°C</b></div></div><div style="margin-top:12px">${btn('nav','Open kiln control','arrow','sm','data-go="kiln"')}</div>`,{sub:'Tap a chamber on the kiln page'})}
     ${card('Stock levels',inv?`<div class="mini-bars">${inv}</div>`:empty('No stock items yet.'),{sub:'Line marks the minimum level'})}
     ${card('Recent activity',acts?`<div class="act-list">${acts}</div>`:empty('Actions you take will show up here.'))}
   </div>
@@ -970,17 +995,36 @@ function vDashboard(){
 function vKiln(){
   const t=prodOf(today())||zeroP(today()),cap=S.settings.cap,inKiln=sum(Array.from({length:16},(_,i)=>i),i=>bricksIn(i));
   const pace=sum(lastProd(7),p=>p.fired)/7/cap||0,circuit=pace?16/pace:0,coal=t.fired/1000*S.settings.coalKg/1000;
-  const nxt=(S.fireAt+1)%16;
-  const rows=Array.from({length:16},(_,i)=>i).sort((a,b)=>dOf(a)-dOf(b)).map(i=>`<tr><td><b>C${i+1}</b></td><td><span class="st-${stOf(i)}"><i class="sw"></i></span>${ST_NAME[stOf(i)]}</td><td class="r mono"><span data-temp="${i}">${tOf(i)}</span>°C</td><td class="r">${N(bricksIn(i))}</td><td class="r">${xbtn('chamber','arrow','Open chamber','data-i="'+i+'"')}</td></tr>`);
-  return vhead('Kiln control','Sixteen chambers, one fire front. Tap any chamber for details.',`<span class="live" style="align-self:center">Live temperatures</span>${btn('advance','Advance fire to C'+(nxt+1),'flame','primary')}`)+`
+  const rows=Array.from({length:16},(_,i)=>i).sort((a,b)=>dOf(a)-dOf(b)).map(i=>`<tr><td><b>C${i+1}</b></td><td><span class="st-${stOf(i)}"><i class="sw"></i></span>${ST_NAME[stOf(i)]}</td><td class="r mono"><span data-temp="${i}">${tOf(i)}</span>°C</td><td class="r">${N(bricksIn(i))}</td><td class="r">${UI.selMode?`<div class="acts"><button type="button" class="pick ${UI.sel.has(i)?'on':''}" data-act="chamber" data-i="${i}" aria-label="Select chamber ${i+1}" aria-pressed="${UI.sel.has(i)}">${UI.sel.has(i)?ico('check'):''}</button></div>`:xbtn('chamber','arrow','Open chamber','data-i="'+i+'"')}</td></tr>`);
+  return vhead('Kiln control',UI.selMode?'Tap chambers to select them, then apply a change to all at once.':'Sixteen chambers. Tap one for details, or select several to manage them together.',`<span class="live" style="align-self:center">Live temperatures</span>${btn('selMode',UI.selMode?'Done selecting':'Select chambers',UI.selMode?'x':'check')}${btn('advance',firing().length>1?'Advance all fires':'Advance fire to C'+(lead()+2>16?1:lead()+2),'flame','primary')}`)+selBar()+`
   <div class="kiln-grid">
     ${card('Chamber ring',kilnSvg(false)+'<div style="margin-top:8px">'+kilnLegend()+'</div>',{sub:'Colours show what each chamber is doing right now'})}
     <div class="stack">
-      ${card('Fire front, chamber C'+(S.fireAt+1),gauge(tOf(S.fireAt))+`<div class="gauge-v" style="position:static;margin-top:-6px"><b class="mono"><span data-livet>${tOf(S.fireAt)}</span>°C</b><span>Target band 900 to 1,050°C</span></div>`)}
+      ${card(firing().length?'Fire front, chamber C'+(lead()+1):'No chamber firing',(firing().length>1?`<p class="hint" style="text-align:center;margin-bottom:6px">Also firing: ${firing().filter(i=>i!==lead()).map(i=>'C'+(i+1)).join(', ')}</p>`:'')+gauge(tOf(lead()))+`<div class="gauge-v" style="position:static;margin-top:-6px"><b class="mono"><span data-livet>${tOf(lead())}</span>°C</b><span>Target band 900 to 1,050°C</span></div>`)}
       ${card('Cycle numbers',`<div class="kv"><div><span>Chamber capacity</span><b>${N(cap)} bricks</b></div><div><span>Bricks inside kiln now</span><b>${N(inKiln)}</b></div><div><span>Fired today</span><b>${N(t.fired)} (${(t.fired/cap).toFixed(1)} chambers)</b></div><div><span>Pace, last 7 days</span><b>${pace.toFixed(1)} chambers/day</b></div><div><span>Full circuit at this pace</span><b>${circuit?circuit.toFixed(1)+' days':'n/a'}</b></div><div><span>Coal used today (est.)</span><b>${N(coal,1)} t</b></div></div>`)}
     </div>
   </div>
   ${card('All chambers',table([['Chamber'],['Stage'],['Temp','r'],['Bricks','r'],['','r']],rows),{sub:'Sorted from the fire front outwards'})}`;
+}
+
+function selBar(){
+  if(!UI.selMode)return'';
+  const n=UI.sel.size,dis=n?'':'disabled';
+  const quick=[['fire','Firing'],['loading','Being loaded'],['loaded','Loaded'],['unload','Unloading'],['empty','Empty'],['repair','Under repair']];
+  return `<div class="card selbar"><div class="row"><b>${n} selected${n?': '+[...UI.sel].sort((a,b)=>a-b).map(i=>'C'+(i+1)).join(', '):''}</b>${btn('selAll','Select all','check','sm')}${btn('selNone','Clear','x','sm')}</div>
+  <div class="row"><span class="hint">Select by stage</span>${quick.map(q=>`<button type="button" class="chip" data-act="selStage" data-v="${q[0]}">${q[1]}</button>`).join('')}</div>
+  <div class="row"><select id="selSt" aria-label="New stage"><option value="">Keep stage</option><option value="auto">Follow the fire cycle</option>${Object.keys(ST_TEMP).map(k=>`<option value="${k}">${ST_NAME[k]}</option>`).join('')}</select>
+  <input id="selNote" placeholder="Note for selected chambers (optional)" aria-label="Note">${btn('selApply','Apply to '+n,'check','primary',dis)}</div></div>`;
+}
+/* set a stage (or 'auto') and/or a note on several chambers at once */
+function setChambers(list,st,note){
+  S.ovr=S.ovr||{};S.chNote=S.chNote||{};
+  list.forEach(i=>{
+    if(st==='auto')delete S.ovr[i];else if(st)S.ovr[i]=st;
+    if(note!=null){if(note)S.chNote[i]=note;else delete S.chNote[i]}
+  });
+  const names=list.map(i=>'C'+(i+1)).join(', ');
+  logAct(names+(st?(st==='auto'?' returned to the fire cycle':' set to '+ST_NAME[st].toLowerCase()):' note updated'),st==='fire'?'fire':'info');
 }
 
 /* ================= production ================= */
@@ -1023,7 +1067,7 @@ function vWorkers(){
   const gross=sum(S.workers,wGross),adv=sum(S.workers,w=>w.advance||0),net=sum(S.workers.filter(w=>!w.paid),wNet);
   const cards=S.workers.map(w=>{const a=att(w);return `<div class="att ${a||''}">${avatar(w.name)}<div class="grow"><b>${esc(w.name)}</b><small>${esc(w.role)}</small></div><div class="pa"><button type="button" class="${a==='P'?'on p':''}" data-act="workAtt" data-id="${w.id}" data-v="P" title="Present" aria-label="Mark ${esc(w.name)} present">P</button><button type="button" class="${a==='A'?'on a':''}" data-act="workAtt" data-id="${w.id}" data-v="A" title="Absent" aria-label="Mark ${esc(w.name)} absent">A</button></div></div>`}).join('');
   const typ={piece:'Per 1,000 bricks',daily:'Per day',monthly:'Monthly'};
-  const rows=S.workers.map(w=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${avatar(w.name)}<div><b>${esc(w.name)}</b><br><small style="color:var(--muted)">${esc(w.role)}</small></div></div></td><td>${typ[w.pay]} · ${M(w.rate)}</td><td class="r">${w.pay==='piece'?N(w.bricks)+' bricks':w.pay==='daily'?w.days+' days':w.days+' days'}</td><td class="r">${M(wGross(w))}</td><td class="r">${w.advance?M(w.advance):'-'}</td><td class="r"><b>${M(wNet(w))}</b></td><td>${w.paid?pill('Paid','good'):pill('Unpaid','warn')}</td><td class="r"><div class="acts">${w.pay==='piece'?xbtn('workBricks','factory','Add bricks','data-id="'+w.id+'"'):''}${xbtn('workAdv','coins','Give advance','data-id="'+w.id+'"')}${w.paid?'':xbtn('workPay','check','Pay now','data-id="'+w.id+'"','teal')}${xbtn('workEdit','edit','Edit','data-id="'+w.id+'"')}${xbtn('workDel','trash','Remove','data-id="'+w.id+'"','danger')}</div></td></tr>`);
+  const rows=S.workers.map(w=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${avatar(w.name)}<div><b>${esc(w.name)}</b><br><small style="color:var(--muted)">${esc(w.role)}</small></div></div></td><td>${typ[w.pay]} · ${M(w.rate)}</td><td class="r">${w.pay==='piece'?N(w.bricks)+' bricks':w.pay==='daily'?w.days+' days':w.days+' days'}</td><td class="r">${M(wGross(w))}</td><td class="r">${w.advance?M(w.advance):'-'}</td><td class="r"><b>${M(wNet(w))}</b></td><td>${w.paid?pill('Paid','good'):pill('Unpaid','warn')}</td><td class="r"><div class="acts">${w.pay==='piece'?xbtn('workBricks','factory','Add bricks','data-id="'+w.id+'"'):''}${xbtn('workAdv','coins','Give advance','data-id="'+w.id+'"')}${w.paid?'':xbtn('workPay','check','Pay now','data-id="'+w.id+'"','teal')}${xbtn('workSlip','report','Pay slip PDF','data-id="'+w.id+'"')}${xbtn('workEdit','edit','Edit','data-id="'+w.id+'"')}${xbtn('workDel','trash','Remove','data-id="'+w.id+'"','danger')}</div></td></tr>`);
   return vhead('Workers & payroll','Attendance, piece rates, advances and wages.',btn('workPayAll','Pay all unpaid','check','teal')+btn('workAdd','Add worker','plus','primary'))+`
   <div class="grid tiles"><div class="tile t-violet"><div class="tile-top"><span>Present today</span>${ico('users')}</div>${countEl(present)}<small>${absent} absent, ${S.workers.length-present-absent} unmarked</small></div>
   <div class="tile t-sky"><div class="tile-top"><span>Gross payroll</span>${ico('wallet')}</div>${countEl(gross,'kmoney')}<small>this month so far</small></div>
@@ -1038,7 +1082,7 @@ function vWorkers(){
 function vOrders(){
   const f=UI.orderFilter,list=S.orders.filter(o=>f==='All'||o.status===f);
   const open=S.orders.filter(o=>o.status==='Pending'||o.status==='Loaded');
-  const rows=list.map(o=>`<tr><td><b>${esc(o.no)}</b><br><small style="color:var(--muted)">${fmtD(o.date)}</small></td><td>${esc(cust(o.cid).name)}</td><td>${esc(o.grade)}</td><td class="r">${N(o.qty)}</td><td class="r">${M(o.rate)}</td><td class="r">${M(oTotal(o))}</td><td class="r">${M(o.paid)}</td><td class="r"><b>${oDue(o)?M(oDue(o)):'Paid'}</b></td><td>${stPill(o.status)}</td><td class="r"><div class="acts">${o.status==='Pending'||o.status==='Loaded'?xbtn('ordNext','arrow',o.status==='Pending'?'Mark loaded':'Mark delivered','data-id="'+o.id+'"','teal'):''}${oDue(o)?xbtn('ordPay','coins','Receive payment','data-id="'+o.id+'"'):''}${xbtn('ordInv','invoice','Invoice','data-id="'+o.id+'"')}${xbtn('ordDel','trash','Delete','data-id="'+o.id+'"','danger')}</div></td></tr>`);
+  const rows=list.map(o=>`<tr><td><b>${esc(o.no)}</b><br><small style="color:var(--muted)">${fmtD(o.date)}</small></td><td>${esc(cust(o.cid).name)}</td><td>${esc(o.grade)}</td><td class="r">${N(o.qty)}</td><td class="r">${M(o.rate)}</td><td class="r">${M(oTotal(o))}</td><td class="r">${M(o.paid)}</td><td class="r"><b>${oDue(o)?M(oDue(o)):'Paid'}</b></td><td>${stPill(o.status)}</td><td class="r"><div class="acts">${o.status==='Pending'||o.status==='Loaded'?xbtn('ordNext','arrow',o.status==='Pending'?'Mark loaded':'Mark delivered','data-id="'+o.id+'"','teal'):''}${oDue(o)?xbtn('ordPay','coins','Receive payment','data-id="'+o.id+'"'):''}${xbtn('ordInv','invoice','Receipt / PDF','data-id="'+o.id+'"')}${xbtn('ordDel','trash','Delete','data-id="'+o.id+'"','danger')}</div></td></tr>`);
   return vhead('Orders & sales','Book orders, track deliveries and collect payments.',btn('ordAdd','New order','plus','primary'))+`
   <div class="grid tiles"><div class="tile t-green"><div class="tile-top"><span>Open orders</span>${ico('truck')}</div>${countEl(open.length)}<small>${N(sum(open,o=>o.qty))} bricks committed</small></div>
   <div class="tile t-amber"><div class="tile-top"><span>Billed, 30 days</span>${ico('invoice')}</div>${countEl(sum(S.orders.filter(o=>o.status!=='Cancelled'&&inRange(o.date,30)),oTotal),'kmoney')}<small>all non-cancelled orders</small></div>
@@ -1087,17 +1131,13 @@ function vTasks(){
 function vReports(){
   const t=prodOf(today())||zeroP(today()),mo=today().slice(0,7);
   const tiles=[['Production days',S.production.length,'sky'],['Orders',S.orders.length,'green'],['Workers',S.workers.length,'violet'],['Transactions',S.txns.length,'amber']].map(x=>`<div class="tile t-${x[2]}"><div class="tile-top"><span>${x[0]}</span>${ico('report')}</div>${countEl(x[1])}<small>records stored</small></div>`).join('');
-  const b=(a,l,i)=>`<div class="card" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><h4>${l[0]}</h4><p class="hint" style="margin-top:2px">${l[1]}</p></div>${btn(a,'Copy',i||'copy','sm')}</div>`;
-  return vhead('Reports & backup','Copy any data set, close the day, or move your data between browsers.')+`
+  const reps=Object.keys(REPORTS).map(k=>`<div class="card rep"><div><h4>${REPORTS[k][0]}</h4><p class="hint" style="margin-top:2px">${REPORTS[k][1]}</p></div><div class="vact">${{prod:1,orders:1,fin:1,pay:1}[k]?btn('repCsv','CSV','copy','sm','data-k="'+k+'"'):''}${k==='daily'?btn('repDaily','Copy text','copy','sm'):''}${btn('repPdf','PDF','report','primary sm','data-k="'+k+'"')}</div></div>`).join('');
+  return vhead('Reports & backup','Download designed PDF reports, export CSV, or back up your data.')+`
   <div class="grid tiles">${tiles}</div>
+  <div class="chips" style="margin-bottom:8px">${RANGES.map(r=>`<button type="button" class="chip ${UI.repRange===r[0]?'on':''}" data-act="repRange" data-v="${r[0]}">${r[1]}</button>`).join('')}</div>
+  <p class="hint" style="margin-bottom:14px">The period applies to the Production, Orders and Finance PDFs. CSV files always include everything.</p>
   <div class="grid g2e">
-    <div class="stack">
-      ${card('Daily closing report',`<p class="hint" style="margin-bottom:12px">A plain-text summary for today you can paste into a message.</p>${btn('repDaily','Copy closing report','report','primary')}`)}
-      ${b('repCsv',['Production CSV','All production days'],'copy').replace('data-act="repCsv"','data-act="repCsv" data-k="prod"')}
-      ${b('repCsv',['Orders CSV','Every order with totals and dues'],'copy').replace('data-act="repCsv"','data-act="repCsv" data-k="orders"')}
-      ${b('repCsv',['Finance CSV','All income and expenses'],'copy').replace('data-act="repCsv"','data-act="repCsv" data-k="fin"')}
-      ${b('repCsv',['Payroll CSV','Gross, advances and net per worker'],'copy').replace('data-act="repCsv"','data-act="repCsv" data-k="pay"')}
-    </div>
+    <div class="stack">${reps}</div>
     <div class="stack">
       ${card('Backup & restore',`<p class="hint" style="margin-bottom:12px">Everything lives in this browser. Copy a backup to keep it safe, or paste one to restore.</p><div class="vact">${btn('backup','Copy full backup','copy','primary')}${btn('importData','Restore from backup','arrow')}</div>`)}
       ${card('Data tools',`<p class="hint" style="margin-bottom:12px">${S.sample?'You are using sample data.':'You are using your own data.'} Clearing removes every record and keeps your preferences.</p><div class="vact">${btn('resetSample','Load sample data','factory')}${btn('clearAll','Clear all data','trash','danger')}</div>`)}
@@ -1112,7 +1152,7 @@ function vPreferences(){
   return vhead('Preferences','Kiln details, prices, security and effects.')+`
   <form data-form="prefs" class="grid g2e" autocomplete="off">
     ${card('Kiln & prices',`<div class="form cols">${f('kiln','Kiln name','text',s.kiln)}${f('admin','Admin display name','text',s.admin)}${f('cur','Currency symbol','select',s.cur,{options:['৳','₹','Rs','$','€','£']})}${f('target','Daily fire target (bricks)','number',s.target)}${f('cap','Bricks per chamber','number',s.cap)}${f('coalKg','Coal per 1,000 bricks (kg)','number',s.coalKg)}${f('priceA','Grade A price / 1,000','number',s.priceA)}${f('priceB','Grade B price / 1,000','number',s.priceB)}${f('priceC','Grade C price / 1,000','number',s.priceC)}</div>`)}
-    <div class="stack">${card('Security',`<div class="form cols"><label class="fld"><span>Email</span><input value="${esc(CUR||s.user)}" disabled></label>${f('pass','New password (blank = keep)','password','')}${f('lock','Auto-lock after (minutes)','number',s.lock)}</div><p class="hint" style="margin-top:12px">Your data is saved to your account and syncs to every phone or computer you sign in on.</p><button class="btn sm" type="button" data-act="signOut" style="margin-top:12px">Sign out of this device</button>`)}
+    <div class="stack">${card('PDF receipts & reports',`<div class="form cols">${f('address','Address','text',s.address||'',{ph:'Village, upazila, district'})}${f('phone','Phone','text',s.phone||'')}${f('signer','Signatory name','text',s.signer||'')}${f('pdfTheme','Colour','select',s.pdfTheme||'brick',{options:[['brick','Brick red'],['teal','Teal'],['indigo','Indigo'],['green','Green'],['slate','Slate']]})}${f('pdfNote','Footer message','text',s.pdfNote||'',{ph:'Thank you for your business.',half:false})}</div>`)}${card('Security',`<div class="form cols"><label class="fld"><span>Email</span><input value="${esc(CUR||s.user)}" disabled></label>${f('pass','New password (blank = keep)','password','')}${f('lock','Auto-lock after (minutes)','number',s.lock)}</div><p class="hint" style="margin-top:12px">Your data is saved to your account and syncs to every phone or computer you sign in on.</p><button class="btn sm" type="button" data-act="signOut" style="margin-top:12px">Sign out of this device</button>`)}
     ${card('Effects',`<label class="fld chk"><input type="checkbox" name="embers" ${s.embers?'checked':''}><span>Floating embers in the background</span></label>`)}
     <div class="vact"><button class="btn primary" type="submit">${ico('check')}<span>Save preferences</span></button></div></div>
   </form>`;
@@ -1191,8 +1231,8 @@ function chrome(){
   const nv=NAV.find(n=>n[0]===UI.view);if(nv)set('#pageTitle',nv[1]);
   $$('[data-nav]').forEach(a=>a.classList.toggle('on',a.dataset.nav===UI.view));
   $$('[data-cnt]').forEach(c=>{const n=al.filter(a=>a.go===c.dataset.cnt).length;c.hidden=!n;c.textContent=n});
-  const cc=$('#chipC');if(cc)cc.textContent=S.fireAt+1;
-  $$('[data-livet]').forEach(e=>e.textContent=tOf(S.fireAt));
+  const cc=$('#chipC');if(cc)cc.textContent=firing().map(i=>i+1).join(', C')||'-';
+  $$('[data-livet]').forEach(e=>e.textContent=tOf(lead()));
   const sb=$('#sampleBar');if(sb)sb.innerHTML=S.sample?`<div class="sample"><span class="grow">You are looking at <b>sample data</b>. Explore freely, then clear it to start with your own records.</span>${btn('clearAll','Clear sample data','trash','sm')}</div>`:'';
   document.title='Brick Kiln Management System';
 }
@@ -1250,8 +1290,8 @@ function liveTick(){
   const t=Date.now()/1000;
   for(let d=0;d<16;d++){const b=BASE_T[d];live[d]=b>100?b+Math.sin(t/2.3+d)*b*.012+(Math.random()-.5)*b*.01:b+(Math.random()-.5)*1.2}
   $$('[data-temp]').forEach(el=>{el.textContent=tOf(+el.dataset.temp)+(el instanceof SVGElement?'°':'')});
-  $$('[data-livet]').forEach(el=>el.textContent=tOf(S.fireAt));
-  $$('[data-needle]').forEach(n=>{n.style.transform='rotate('+(-90+180*clamp(tOf(S.fireAt)/1200,0,1))+'deg)'});
+  $$('[data-livet]').forEach(el=>el.textContent=tOf(lead()));
+  $$('[data-needle]').forEach(n=>{n.style.transform='rotate('+(-90+180*clamp(tOf(lead())/1200,0,1))+'deg)'});
 }
 
 /* ================= forms for records ================= */
@@ -1336,29 +1376,41 @@ function taskForm(){
 function invoiceModal(o){
   const c=cust(o.cid),sub=Math.round(o.qty/1000*o.rate),no=o.no.replace('ORD','INV');
   const text=[S.settings.kiln,'INVOICE '+no,'Date: '+o.date,'Customer: '+c.name,'',N(o.qty)+' bricks, grade '+o.grade+' @ '+M(o.rate)+' per 1,000 = '+M(sub),'Transport: '+M(o.transport),'Total: '+M(oTotal(o)),'Paid: '+M(o.paid),'Balance due: '+M(oDue(o))].join('\n');
-  const m=openModal({title:'Invoice '+no,sub:fmtD(o.date)+' · '+c.name,body:`<div class="invoice"><h4>${esc(S.settings.kiln)}</h4><div class="row"><span>${N(o.qty)} bricks, grade ${esc(o.grade)}</span><b>${M(sub)}</b></div><div class="row"><span>Rate</span><span>${M(o.rate)} / 1,000</span></div><div class="row"><span>Transport</span><span>${M(o.transport)}</span></div><div class="row tot"><span>Total</span><span>${M(oTotal(o))}</span></div><div class="row"><span>Paid</span><span>${M(o.paid)}</span></div><div class="row tot" style="color:var(--brick)"><span>Balance due</span><span>${M(oDue(o))}</span></div></div><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button class="btn ghost" type="button" data-close><span>Close</span></button><button class="btn primary" type="button" id="invCopy"><span>Copy as text</span></button></div>`});
+  const m=openModal({title:'Invoice '+no,sub:fmtD(o.date)+' · '+c.name,body:`<div class="invoice"><h4>${esc(S.settings.kiln)}</h4><div class="row"><span>${N(o.qty)} bricks, grade ${esc(o.grade)}</span><b>${M(sub)}</b></div><div class="row"><span>Rate</span><span>${M(o.rate)} / 1,000</span></div><div class="row"><span>Transport</span><span>${M(o.transport)}</span></div><div class="row tot"><span>Total</span><span>${M(oTotal(o))}</span></div><div class="row"><span>Paid</span><span>${M(o.paid)}</span></div><div class="row tot" style="color:var(--brick)"><span>Balance due</span><span>${M(oDue(o))}</span></div></div><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button class="btn ghost" type="button" data-close><span>Close</span></button><button class="btn" type="button" id="invCopy"><span>Copy as text</span></button><button class="btn primary" type="button" id="invPdf"><span>Get PDF receipt</span></button></div>`});
+  $('#invPdf',m.el).addEventListener('click',()=>{m.close();openPdf(()=>receiptDoc(o),'Receipt '+o.no+' '+c.name)});
   $('#invCopy',m.el).addEventListener('click',()=>copyText(text,'Invoice copied'));
 }
 
 /* kiln actions */
 function advanceFire(){
-  const set=S.settings,cap=set.cap;S.fireAt=(S.fireAt+1)%16;
+  const set=S.settings,cap=set.cap,fires=firing(),n=fires.length;
+  if(!n){toast('No chamber is firing. Set one to Firing first.','warn');return}
+  const blockedBy=fires.map(i=>(i+1)%16).find(i=>ovr(i)==='repair');
+  if(blockedBy!=null){toast('C'+(blockedBy+1)+' is under repair. Change its stage before moving the fire.','warn');return}
+  /* stages set by hand move forward with the fire; repairs stay with their chamber */
+  const next={};
+  Object.entries(S.ovr||{}).forEach(([i,s])=>{if(s==='repair')next[i]=s});
+  Object.entries(S.ovr||{}).forEach(([i,s])=>{const j=(+i+1)%16;if(s!=='repair'&&next[j]!=='repair')next[j]=s});
+  S.ovr=next;S.fireAt=(S.fireAt+1)%16;
   const p=ensureToday(),a=Math.round(cap*.6),b=Math.round(cap*.24),c=Math.round(cap*.1);
-  p.fired+=cap;p.a+=a;p.b+=b;p.c+=c;p.broken+=cap-a-b-c;
-  const coal=invItem(/coal/i);let used=0;if(coal){used=Math.min(coal.stock,cap/1000*set.coalKg/1000);coal.stock=Math.round((coal.stock-used)*10)/10}
-  logAct('Fire moved to chamber C'+(S.fireAt+1)+'. '+N(cap)+' bricks added to today\'s fired count.','fire');save();refresh();
-  toast('Fire is now at C'+(S.fireAt+1)+(used?'. Coal used: '+N(used,1)+' t':''),'good');fxBurst(innerWidth/2,innerHeight/3,60);
+  p.fired+=cap*n;p.a+=a*n;p.b+=b*n;p.c+=c*n;p.broken+=(cap-a-b-c)*n;
+  const coal=invItem(/coal/i);let used=0;if(coal){used=Math.min(coal.stock,n*cap/1000*set.coalKg/1000);coal.stock=Math.round((coal.stock-used)*10)/10}
+  logAct('Fire moved to '+firingText()+'. '+N(cap*n)+' bricks added to today\'s fired count.','fire');save();refresh();
+  toast('Now firing '+firingText()+(used?'. Coal used: '+N(used,1)+' t':''),'good');fxBurst(innerWidth/2,innerHeight/3,60);
 }
 function openChamber(i){
-  const st=stOf(i),isF=i===S.fireAt;
-  const m=openModal({title:'Chamber C'+(i+1),sub:ST_NAME[st],body:`<div class="kv"><div><span>Stage</span><b><span class="st-${st}"><i class="sw"></i></span>${ST_NAME[st]}</b></div><div><span>Temperature</span><b class="mono">${tOf(i)}°C</b></div><div><span>Bricks inside</span><b>${N(bricksIn(i))}</b></div><div><span>Steps from fire front</span><b>${dOf(i)}</b></div></div><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px"><button class="btn ghost" type="button" data-close><span>Close</span></button>${isF?'':'<button class="btn primary" type="button" id="setFire"><span>Set fire here</span></button>'}</div>`});
-  const b=$('#setFire',m.el);if(b)b.addEventListener('click',()=>{S.fireAt=i;logAct('Fire front set to chamber C'+(i+1),'fire');save();m.close();refresh();toast('Fire front is now at C'+(i+1),'good')});
+  const st=stOf(i),note=(S.chNote&&S.chNote[i])||'';
+  const m=openModal({title:'Chamber C'+(i+1),sub:ST_NAME[st],noFocus:true,body:`<div class="kv"><div><span>Stage</span><b><span class="st-${st}"><i class="sw"></i></span>${ST_NAME[st]}${ovr(i)?' (set by hand)':''}</b></div><div><span>Temperature</span><b class="mono">${tOf(i)}°C</b></div><div><span>Bricks inside</span><b>${N(bricksIn(i))}</b></div></div>
+  <div class="form" style="margin-top:14px"><label class="fld"><span>Change stage</span><select id="chSt"><option value="auto">Follow the fire cycle</option>${Object.keys(ST_TEMP).map(k=>`<option value="${k}" ${ovr(i)===k?'selected':''}>${ST_NAME[k]}</option>`).join('')}</select></label><label class="fld"><span>Note</span><input id="chNt" value="${esc(note)}"></label></div>
+  <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap">${i===S.fireAt&&!ovr(i)?'':'<button class="btn ghost" type="button" id="setFire"><span>Restart cycle from here</span></button>'}<button class="btn primary" type="button" id="chSave"><span>Save</span></button></div>`});
+  $('#chSave',m.el).addEventListener('click',()=>{const v=$('#chSt',m.el).value,nt=$('#chNt',m.el).value.trim(),changed=v!==(ovr(i)||'auto');if(changed||nt!==note){setChambers([i],changed?v:'',nt);save();refresh();toast('Chamber C'+(i+1)+' updated','good')}m.close()});
+  const b=$('#setFire',m.el);if(b)b.addEventListener('click',()=>{S.fireAt=i;Object.keys(S.ovr||{}).forEach(k=>{if(S.ovr[k]!=='repair'||+k===i)delete S.ovr[k]});logAct('Fire front set to chamber C'+(i+1),'fire');save();m.close();refresh();toast('Fire front is now at C'+(i+1),'good')});
 }
 
 /* reports */
 function dailyReport(){
   const d=today(),p=prodOf(d)||zeroP(d),inc=sum(S.txns.filter(x=>x.date===d&&x.type==='in'),x=>x.amount),ex=sum(S.txns.filter(x=>x.date===d&&x.type==='out'),x=>x.amount),low=S.inventory.filter(i=>i.stock<i.min).map(i=>i.name);
-  copyText([S.settings.kiln+' - closing report',new Date().toDateString(),'','Moulded: '+N(p.molded),'Fired: '+N(p.fired)+' (target '+N(S.settings.target)+')','Grade A / B / C / Broken: '+[p.a,p.b,p.c,p.broken].map(x=>N(x)).join(' / '),'Fire front: chamber C'+(S.fireAt+1),'','Cash in: '+M(inc),'Cash out: '+M(ex),'Net today: '+M(inc-ex),'','Open orders: '+S.orders.filter(o=>o.status==='Pending'||o.status==='Loaded').length,'Workers present: '+S.workers.filter(w=>att(w)==='P').length+' of '+S.workers.length,'Low stock: '+(low.join(', ')||'none')].join('\n'),'Closing report copied');
+  copyText([S.settings.kiln+' - closing report',new Date().toDateString(),'','Moulded: '+N(p.molded),'Fired: '+N(p.fired)+' (target '+N(S.settings.target)+')','Grade A / B / C / Broken: '+[p.a,p.b,p.c,p.broken].map(x=>N(x)).join(' / '),'Chambers firing: '+firingText(),'','Cash in: '+M(inc),'Cash out: '+M(ex),'Net today: '+M(inc-ex),'','Open orders: '+S.orders.filter(o=>o.status==='Pending'||o.status==='Loaded').length,'Workers present: '+S.workers.filter(w=>att(w)==='P').length+' of '+S.workers.length,'Low stock: '+(low.join(', ')||'none')].join('\n'),'Closing report copied');
 }
 function csvFor(k){
   if(k==='prod')return csv([['Date','Moulded','Fired','Grade A','Grade B','Grade C','Broken']].concat(S.production.map(p=>[p.date,p.molded,p.fired,p.a,p.b,p.c,p.broken])));
@@ -1375,7 +1427,7 @@ function importModal(){
 }
 function resetData(kind){
   const keep=S.settings;
-  S=kind==='sample'?seedData():emptyData();S.settings=keep;S.fireAt=5;save();buildSide();refresh();toast(kind==='sample'?'Sample data loaded':'All data cleared','good');
+  S=kind==='sample'?seedData():emptyData();S.settings=keep;S.fireAt=5;UI.sel.clear();save();buildSide();refresh();toast(kind==='sample'?'Sample data loaded':'All data cleared','good');
 }
 
 /* palette + notifications */
@@ -1400,6 +1452,9 @@ function toggleNotif(){
   p.hidden=false;
 }
 
+/* redraw while keeping what was typed in the selection bar */
+function keepSel(){const s=$('#selSt'),n=$('#selNote'),a=s?s.value:'',b=n?n.value:'';refresh();if($('#selSt')){$('#selSt').value=a;$('#selNote').value=b}}
+
 /* ================= actions ================= */
 const byId=(arr,el)=>arr.find(x=>x.id===el.dataset.id);
 const ACT={
@@ -1410,7 +1465,17 @@ const ACT={
   lock:()=>lock(),
   palette:()=>openPalette(),
   notif:()=>toggleNotif(),
-  chamber:el=>openChamber(+el.dataset.i),
+  chamber:el=>{const i=+el.dataset.i;if(!UI.selMode||!el.closest('#view'))return openChamber(i);UI.sel.has(i)?UI.sel.delete(i):UI.sel.add(i);keepSel()},
+  selMode:()=>{UI.selMode=!UI.selMode;UI.sel.clear();refresh()},
+  selAll:()=>{for(let i=0;i<16;i++)UI.sel.add(i);keepSel()},
+  selNone:()=>{UI.sel.clear();keepSel()},
+  selStage:el=>{for(let i=0;i<16;i++)if(stOf(i)===el.dataset.v)UI.sel.add(i);keepSel()},
+  selApply:()=>{const st=$('#selSt').value,note=$('#selNote').value.trim(),list=[...UI.sel].sort((a,b)=>a-b);if(!list.length)return;if(!st&&!note){toast('Choose a stage or type a note','warn');return}
+    setChambers(list,st,note||null);UI.sel.clear();save();refresh();toast(list.length+' chambers updated','good')},
+  repPdf:el=>reportPdf(el.dataset.k),
+  repRange:el=>{UI.repRange=el.dataset.v;refresh()},
+  ordPdf:el=>{const o=byId(S.orders,el);openPdf(()=>receiptDoc(o),'Receipt '+o.no+' '+cust(o.cid).name)},
+  workSlip:el=>{const w=byId(S.workers,el);openPdf(()=>paySlipDoc(w),'Pay slip '+w.name+' '+today())},
   advance:()=>advanceFire(),
   prodAdd:()=>prodForm(),
   prodEdit:el=>prodForm(byId(S.production,el)),
@@ -1426,8 +1491,8 @@ const ACT={
   workAtt:el=>{const w=byId(S.workers,el),v=el.dataset.v,prev=att(w);if(prev===v)return;if(v==='P')w.days++;else if(prev==='P')w.days=Math.max(0,w.days-1);w.att={d:today(),v};save();refresh()},
   workBricks:el=>{const w=byId(S.workers,el);openForm({title:'Add bricks for '+w.name,fields:[{k:'n',label:'Bricks produced',type:'number',value:'',req:1}],onSubmit:v=>{w.bricks+=Math.max(0,v.n);save();refresh();toast('Bricks added','good')}})},
   workAdv:el=>{const w=byId(S.workers,el);openForm({title:'Advance for '+w.name,sub:'Deducted from the next wage payment.',fields:[{k:'n',label:'Advance amount',type:'number',value:'',req:1}],onSubmit:v=>{if(v.n<=0)return false;w.advance=(w.advance||0)+v.n;addTxn('out','Labour','Advance: '+w.name,v.n);logAct('Advance '+M(v.n)+' given to '+w.name,'cash');save();refresh();toast('Advance recorded','good')}})},
-  workPay:el=>{const w=byId(S.workers,el),n=wNet(w);ask({title:'Pay '+w.name+'?',msg:'Net wage '+M(n)+' will be recorded as a labour expense.',yes:'Pay '+M(n)},()=>{addTxn('out','Labour','Wages: '+w.name,n);w.paid=true;w.advance=0;logAct('Paid '+M(n)+' to '+w.name,'cash');save();refresh();toast('Wage paid','good');fxBurst(innerWidth/2,innerHeight/3,34)})},
-  workPayAll:()=>{const u=S.workers.filter(w=>!w.paid),t=sum(u,wNet);if(!u.length){toast('Everyone is already paid','info');return}ask({title:'Pay all unpaid workers?',msg:u.length+' workers, '+M(t)+' in total.',yes:'Pay '+M(t)},()=>{u.forEach(w=>{addTxn('out','Labour','Wages: '+w.name,wNet(w));w.paid=true;w.advance=0});logAct('Payroll of '+M(t)+' paid to '+u.length+' workers','cash');save();refresh();toast('Payroll paid','good');fxBurst(innerWidth/2,innerHeight/3,70)})},
+  workPay:el=>{const w=byId(S.workers,el),n=wNet(w);ask({title:'Pay '+w.name+'?',msg:'Net wage '+M(n)+' will be recorded as a labour expense.',yes:'Pay '+M(n)},()=>{addTxn('out','Labour','Wages: '+w.name,n);keepSlip(w);w.paid=true;w.advance=0;logAct('Paid '+M(n)+' to '+w.name,'cash');save();refresh();toast('Wage paid','good');fxBurst(innerWidth/2,innerHeight/3,34)})},
+  workPayAll:()=>{const u=S.workers.filter(w=>!w.paid),t=sum(u,wNet);if(!u.length){toast('Everyone is already paid','info');return}ask({title:'Pay all unpaid workers?',msg:u.length+' workers, '+M(t)+' in total.',yes:'Pay '+M(t)},()=>{u.forEach(w=>{addTxn('out','Labour','Wages: '+w.name,wNet(w));keepSlip(w);w.paid=true;w.advance=0});logAct('Payroll of '+M(t)+' paid to '+u.length+' workers','cash');save();refresh();toast('Payroll paid','good');fxBurst(innerWidth/2,innerHeight/3,70)})},
   ordAdd:()=>orderForm(),
   ordFilter:el=>{UI.orderFilter=el.dataset.v;refresh()},
   ordNext:el=>{const o=byId(S.orders,el);o.status=o.status==='Pending'?'Loaded':'Delivered';logAct(o.no+' marked '+o.status.toLowerCase(),'order');save();refresh();toast(o.no+' is now '+o.status.toLowerCase(),'good');if(o.status==='Delivered')burstAt(el)},
@@ -1456,11 +1521,367 @@ const FORMS={
   prefs:f=>{
     const fd=new FormData(f),s=S.settings,g=k=>String(fd.get(k)||'').trim(),n=(k,d)=>{const v=Number(fd.get(k));return isFinite(v)&&v>0?v:d};
     s.kiln=g('kiln')||s.kiln;s.admin=g('admin')||s.admin;s.cur=g('cur')||s.cur;s.target=n('target',s.target);s.cap=n('cap',s.cap);s.coalKg=n('coalKg',s.coalKg);
-    s.priceA=n('priceA',s.priceA);s.priceB=n('priceB',s.priceB);s.priceC=n('priceC',s.priceC);s.user=CUR||s.user;s.pass='';if(fd.get('pass'))chgPw(String(fd.get('pass')));s.lock=n('lock',s.lock);s.embers=fd.get('embers')==='on';
+    s.priceA=n('priceA',s.priceA);s.priceB=n('priceB',s.priceB);s.priceC=n('priceC',s.priceC);['address','phone','signer','pdfTheme','pdfNote'].forEach(k=>s[k]=g(k));s.user=CUR||s.user;s.pass='';if(fd.get('pass'))chgPw(String(fd.get('pass')));s.lock=n('lock',s.lock);s.embers=fd.get('embers')==='on';
     save();buildSide();refresh();toast('Preferences saved','good');
   }
 };
 
+
+/* ================= PDF engine (no library, works offline) =================
+   Pages are drawn on a canvas, so ৳, Bangla and any other script print correctly,
+   then wrapped into a real PDF file. */
+const PW=595,PH=842,PM=36,PSCALE=2.5;
+const PF='"DM Sans","Noto Sans Bengali",system-ui,sans-serif',PFD='"Bricolage Grotesque","Noto Sans Bengali",system-ui,sans-serif';
+const PC={ink:'#2B1A12',mut:'#7B6254',line:'#EBDCCC',soft:'#FBF4EC',good:'#1E8A50',warn:'#B87304',bad:'#C63434'};
+const THEMES={brick:['#3A170B','#B8381A','#F0782C'],teal:['#06343B','#0A6F7A','#17A8A2'],indigo:['#1C1650','#4B35B8','#7C62F0'],green:['#0D3522','#17794A','#2BAA64'],slate:['#151B26','#334155','#64748B']};
+const theme=()=>THEMES[S.settings.pdfTheme]||THEMES.brick;
+const mctx=document.createElement('canvas').getContext('2d');
+const pfont=(size,w,disp)=>`${w||400} ${size}px ${disp?PFD:PF}`;
+const textW=(t,size,w,disp)=>{mctx.font=pfont(size,w,disp);return mctx.measureText(t).width};
+function wrapText(t,max,size,w){
+  const out=[];
+  String(t==null?'':t).split('\n').forEach(par=>{
+    let line='';
+    par.split(/\s+/).filter(Boolean).forEach(word=>{
+      const tryL=line?line+' '+word:word;
+      if(textW(tryL,size,w)<=max){line=tryL;return}
+      if(line)out.push(line);
+      line='';
+      for(const ch of Array.from(word)){if(line&&textW(line+ch,size,w)>max){out.push(line);line=''}line+=ch}
+    });
+    out.push(line);
+  });
+  return out;
+}
+const fitSize=(t,max,size,w,disp)=>{while(size>7&&textW(t,size,w,disp)>max)size-=.5;return size};
+/* drawing primitives */
+function T(c,t,x,y,o){o=o||{};c.font=pfont(o.s||10,o.w,o.d);c.fillStyle=o.c||PC.ink;c.textAlign=o.a||'left';c.textBaseline='alphabetic';c.fillText(t,x,y)}
+function R(c,x,y,w,h,r,fill,stroke){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r||0);else c.rect(x,y,w,h);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=.8;c.stroke()}}
+function L(c,x1,y1,x2,y2,col,dash){c.save();c.beginPath();c.setLineDash(dash||[]);c.strokeStyle=col||PC.line;c.lineWidth=.8;c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.restore()}
+function grad(c,x1,y1,x2,y2,a,b){const g=c.createLinearGradient(x1,y1,x2,y2);g.addColorStop(0,a);g.addColorStop(1,b);return g}
+function logoMark(c,x,y,s){
+  R(c,x,y,s,s,s*.28,grad(c,x,y,x+s,y+s,'#FF6A3D','#FFB62E'));
+  const u=s/32;[[6,8,9,5],[17,8,9,5],[10.5,14.5,11,5],[6,21,9,5],[17,21,9,5]].forEach(b=>R(c,x+b[0]*u,y+b[1]*u-u,b[2]*u,b[3]*u,1.2*u,'#fff'));
+}
+
+/* a document is a list of pages, each a list of draw calls */
+function PDoc(meta){
+  const d={meta,pages:[[]],y:0};
+  d.op=f=>d.pages[d.pages.length-1].push(f);
+  d.newPage=()=>{d.pages.push([]);miniHead(d)};
+  d.need=h=>{if(d.y+h>PH-58){d.newPage();return true}return false};
+  fullHead(d);
+  return d;
+}
+function headerBg(c,h){
+  const t=theme();
+  c.fillStyle=grad(c,0,0,PW,h,t[0],t[1]);c.fillRect(0,0,PW,h);
+  c.save();c.globalAlpha=.07;c.strokeStyle='#fff';c.lineWidth=1;
+  for(let r=0;r*14<h;r++){c.beginPath();c.moveTo(0,r*14);c.lineTo(PW,r*14);c.stroke();for(let x=(r%2?18:0);x<PW;x+=36){c.beginPath();c.moveTo(x,r*14);c.lineTo(x,Math.min(h,r*14+14));c.stroke()}}
+  c.restore();
+  c.fillStyle=grad(c,0,0,PW,0,t[2],'#FFB62E');c.fillRect(0,h,PW,4);
+}
+function fullHead(d){
+  const s=S.settings,m=d.meta;
+  d.op(c=>{
+    headerBg(c,112);
+    logoMark(c,PM,30,46);
+    const nm=s.kiln||'Brick Kiln';
+    T(c,nm,PM+58,50,{s:fitSize(nm,270,19,800,1),w:800,d:1,c:'#fff'});
+    const sub=[s.address,s.phone].filter(Boolean);
+    (sub.length?sub:['Brick manufacturing & supply']).slice(0,2).forEach((l,i)=>T(c,l,PM+58,66+i*13,{s:fitSize(l,270,9.5),c:'rgba(255,255,255,.82)'}));
+    T(c,m.title,PW-PM,52,{s:fitSize(m.title,190,20,800,1),w:800,d:1,c:'#fff',a:'right'});
+    if(m.no)T(c,m.no,PW-PM,69,{s:10.5,w:700,c:'#FFD9A8',a:'right'});
+    if(m.sub)T(c,m.sub,PW-PM,84,{s:fitSize(m.sub,200,9.5),c:'rgba(255,255,255,.82)',a:'right'});
+  });
+  d.y=138;
+}
+function miniHead(d){
+  d.op(c=>{headerBg(c,44);logoMark(c,PM,10,24);T(c,S.settings.kiln,PM+34,27,{s:11,w:700,d:1,c:'#fff'});T(c,d.meta.title+(d.meta.no?' · '+d.meta.no:''),PW-PM,27,{s:10,w:600,c:'#fff',a:'right'})});
+  d.y=68;
+}
+function footer(c,i,n){
+  const s=S.settings;
+  L(c,PM,PH-42,PW-PM,PH-42);
+  const msg=s.pdfNote||'Thank you for your business.';
+  T(c,msg,PM,PH-27,{s:fitSize(msg,370,9),w:600,c:theme()[1]});
+  T(c,'Generated '+new Date().toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),PM,PH-15,{s:8,c:PC.mut});
+  T(c,'Page '+i+' of '+n,PW-PM,PH-21,{s:9,c:PC.mut,a:'right'});
+}
+
+/* blocks */
+function secTitle(d,t,keep){
+  d.need(keep||70);const y=d.y;
+  d.op(c=>{R(c,PM,y,3.5,13,2,theme()[2]);T(c,t,PM+11,y+11,{s:12,w:700,d:1})});
+  d.y+=23;
+}
+function kpis(d,items){
+  const per=Math.min(4,items.length),gap=8,w=(PW-2*PM-gap*(per-1))/per;
+  for(let r=0;r<items.length;r+=per){
+    d.need(58);const y=d.y,row=items.slice(r,r+per);
+    d.op(c=>row.forEach((k,i)=>{
+      const x=PM+i*(w+gap);R(c,x,y,w,50,9,PC.soft,PC.line);R(c,x+10,y+8,18,3,1.5,theme()[2]);
+      T(c,k[0],x+10,y+23,{s:8.5,c:PC.mut});
+      const v=String(k[1]);T(c,v,x+10,y+41,{s:fitSize(v,w-18,15,800,1),w:800,d:1,c:k[2]||PC.ink});
+    }));
+    d.y+=58;
+  }
+  d.y+=6;
+}
+/* cols: [{h:'Name',w:2,a:'right'}]  rows: arrays of strings or {t,c,w} */
+function ptable(d,cols,rows,foot,emptyMsg){
+  const W=PW-2*PM,tw=sum(cols,c=>c.w),xs=[],ws=[];let x=PM;
+  cols.forEach(c=>{xs.push(x);ws.push(W*c.w/tw);x+=W*c.w/tw});
+  const tx=(i)=>cols[i].a==='right'?xs[i]+ws[i]-6:xs[i]+6;
+  const head=()=>{const y=d.y;d.op(c=>{R(c,PM,y,W,21,6,theme()[0]);cols.forEach((col,i)=>T(c,col.h,tx(i),y+14,{s:fitSize(col.h,ws[i]-10,8.5,700),w:700,c:'#fff',a:col.a||'left'}))});d.y+=23};
+  const row=(r,n,isFoot)=>{
+    const cells=r.map((cell,i)=>{const o=(cell&&typeof cell==='object')?cell:{t:cell};const w=o.w||(isFoot?700:400);let s=9,lines;
+      if(cols[i].a==='right'){s=fitSize(String(o.t),ws[i]-10,9,w);lines=[String(o.t)]}else lines=wrapText(o.t,ws[i]-12,s,w);
+      return{lines,w,c:o.c,s}});
+    const h=Math.max(...cells.map(c=>c.lines.length))*11.5+8;
+    if(d.need(h))head();
+    const y=d.y;
+    d.op(c=>{
+      if(isFoot)R(c,PM,y,W,h,5,PC.soft,theme()[2]);
+      else{if(n%2)R(c,PM,y,W,h,0,PC.soft);L(c,PM,y+h,PM+W,y+h)}
+      cells.forEach((cl,i)=>cl.lines.forEach((ln,k)=>T(c,ln,tx(i),y+13+k*11.5,{s:cl.s,w:cl.w,c:cl.c,a:cols[i].a||'left'})));
+    });
+    d.y+=h;
+  };
+  d.need(52);head();
+  if(!rows.length){const y=d.y;d.op(c=>T(c,emptyMsg||'No records in this period.',PW/2,y+18,{s:10,c:PC.mut,a:'center'}));d.y+=30}
+  rows.forEach((r,n)=>row(r,n));
+  if(foot&&rows.length){d.y+=3;row(foot,0,true)}
+  d.y+=16;
+}
+function pbars(d,labels,series){
+  const h=128;d.need(h+10);const y=d.y,W=PW-2*PM;
+  d.op(c=>{
+    R(c,PM,y,W,h,10,null,PC.line);
+    let lx=PM+12;series.forEach(s=>{R(c,lx,y+9,8,8,2,s.color);T(c,s.name,lx+12,y+16,{s:8.5,c:PC.mut});lx+=24+textW(s.name,8.5)});
+    const max=Math.max(1,...series.flatMap(s=>s.vals)),base=y+h-18,top=y+28,slot=(W-24)/labels.length,bw=Math.min(14,slot*.8/series.length);
+    T(c,'Peak '+K(max),PM+W-12,y+16,{s:8.5,c:PC.mut,a:'right'});
+    L(c,PM+12,base,PM+W-12,base);
+    const step=Math.ceil(labels.length/10);
+    labels.forEach((l,i)=>{const cx=PM+12+slot*i+slot/2;
+      series.forEach((s,k)=>{const bh=(base-top)*Math.max(0,s.vals[i])/max;if(bh>0)R(c,cx-bw*series.length/2+k*bw,base-bh,Math.max(.6,bw-1),bh,Math.min(2,bw/3),s.color)});
+      if((labels.length-1-i)%step===0)T(c,l,cx,y+h-7,{s:7.5,c:PC.mut,a:'center'});
+    });
+  });
+  d.y+=h+16;
+}
+function hbars(d,items,fmt){
+  const total=sum(items,i=>i.val)||1,max=Math.max(1,...items.map(i=>i.val));
+  items.forEach(it=>{d.need(18);const y=d.y;d.op(c=>{
+    T(c,it.label,PM,y+10,{s:fitSize(it.label,122,9)});
+    R(c,PM+130,y+3,250,8,4,PC.soft);R(c,PM+130,y+3,Math.max(3,250*it.val/max),8,4,theme()[2]);
+    T(c,Math.round(100*it.val/total)+'%',PM+412,y+10,{s:8.5,c:PC.mut,a:'right'});
+    T(c,fmt(it.val),PW-PM,y+10,{s:9.5,w:700,a:'right'});
+  });d.y+=17});
+  d.y+=14;
+}
+function signatures(d,left,right){
+  d.need(70);const y=Math.max(d.y+34,PH-112);
+  d.op(c=>{[[PM,left],[PW-PM-160,right]].forEach(p=>{L(c,p[0],y,p[0]+160,y,PC.mut);T(c,p[1],p[0]+80,y+13,{s:9,c:PC.mut,a:'center'})});
+    if(S.settings.signer)T(c,S.settings.signer,PW-PM-80,y-6,{s:12,w:700,d:1,a:'center'})});
+  d.y=y+20;
+}
+
+/* canvas pages -> PDF file */
+async function buildPdf(d){
+  try{if(document.fonts){const sample='Ab০১ক৳₹';await Promise.race([Promise.all(['400','600','700'].map(w=>document.fonts.load(w+' 12px "DM Sans"',sample)).concat(['700','800'].map(w=>document.fonts.load(w+' 12px "Bricolage Grotesque"',sample)),['400','700'].map(w=>document.fonts.load(w+' 12px "Noto Sans Bengali"',sample)))),new Promise(r=>setTimeout(r,2500))])}}catch(e){}
+  const cv=document.createElement('canvas');cv.width=Math.round(PW*PSCALE);cv.height=Math.round(PH*PSCALE);
+  const c=cv.getContext('2d'),imgs=[];let preview='';
+  d.pages.forEach((ops,i)=>{
+    c.setTransform(PSCALE,0,0,PSCALE,0,0);c.fillStyle='#fff';c.fillRect(0,0,PW,PH);
+    ops.forEach(f=>f(c));footer(c,i+1,d.pages.length);
+    const url=cv.toDataURL('image/jpeg',.93);if(!i)preview=url;
+    const bin=atob(url.split(',')[1]),a=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);imgs.push(a);
+  });
+  const enc=new TextEncoder(),parts=[],offs=[];let len=0;
+  const push=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+  const obj=(n,body,stream)=>{offs[n]=len;push(n+' 0 obj\n'+body+'\n');if(stream){push('stream\n');push(stream);push('\nendstream\n')}push('endobj\n')};
+  const hex=s=>'<FEFF'+Array.from({length:s.length},(_,i)=>s.charCodeAt(i).toString(16).padStart(4,'0')).join('')+'>';
+  push('%PDF-1.4\n');push(new Uint8Array([37,226,227,207,211,10]));
+  const n=imgs.length;
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,'<< /Type /Pages /Count '+n+' /Kids ['+imgs.map((_,i)=>(4+i*3)+' 0 R').join(' ')+'] >>');
+  obj(3,'<< /Title '+hex(d.meta.title+' - '+S.settings.kiln)+' >>');
+  imgs.forEach((im,i)=>{
+    const p=4+i*3,cmd=enc.encode('q '+PW+' 0 0 '+PH+' 0 0 cm /I Do Q');
+    obj(p,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PW+' '+PH+'] /Contents '+(p+1)+' 0 R /Resources << /XObject << /I '+(p+2)+' 0 R >> >> >>');
+    obj(p+1,'<< /Length '+cmd.length+' >>',cmd);
+    obj(p+2,'<< /Type /XObject /Subtype /Image /Width '+cv.width+' /Height '+cv.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+im.length+' >>',im);
+  });
+  const total=4+n*3,xref=len;
+  push('xref\n0 '+total+'\n0000000000 65535 f \n');
+  for(let i=1;i<total;i++)push(String(offs[i]).padStart(10,'0')+' 00000 n \n');
+  push('trailer\n<< /Size '+total+' /Root 1 0 R /Info 3 0 R >>\nstartxref\n'+xref+'\n%%EOF');
+  return{blob:new Blob(parts,{type:'application/pdf'}),preview,pages:n};
+}
+const fileSafe=s=>String(s).replace(/[^\p{L}\p{M}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'');
+async function openPdf(make,name){
+  toast('Preparing PDF…','info');
+  let out;try{out=await buildPdf(make())}catch(e){console.error(e);toast('Could not create the PDF','bad');return}
+  if(UI.locked)return;
+  const file=fileSafe(name)+'.pdf',url=URL.createObjectURL(out.blob);
+  let f=null;try{f=new File([out.blob],file,{type:'application/pdf'});if(!(navigator.canShare&&navigator.canShare({files:[f]})))f=null}catch(e){f=null}
+  const m=openModal({title:'PDF ready',sub:file+' · '+out.pages+(out.pages>1?' pages':' page'),noFocus:true,body:`<img class="pdf-prev" src="${out.preview}" alt="First page of the PDF"><div class="form-actions" style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:14px">${f?'<button type="button" class="btn ghost" id="pdfShare"><span>Share</span></button>':''}<a class="btn primary" id="pdfDl" href="${url}" download="${esc(file)}" style="text-decoration:none"><span>Download PDF</span></a></div>`});
+  const close=m.close;m.close=()=>{setTimeout(()=>URL.revokeObjectURL(url),60000);close()};
+  const sh=$('#pdfShare',m.el);if(sh)sh.addEventListener('click',()=>navigator.share({files:[f],title:file}).catch(()=>{}));
+  $('#pdfDl',m.el).addEventListener('click',()=>toast('Saving '+file,'good'));
+}
+
+/* ================= receipts ================= */
+function words(n){
+  n=Math.round(Math.abs(n));if(!n)return'Zero';
+  const a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],b=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  const u=(v)=>{const o=[];if(v>=100){o.push(a[Math.floor(v/100)],'Hundred');v%=100}if(v>=20){o.push(b[Math.floor(v/10)]+(v%10?'-'+a[v%10]:''))}else if(v)o.push(a[v]);return o.join(' ')};
+  const units=loc()==='en-IN'?[[1e7,'Crore'],[1e5,'Lakh'],[1e3,'Thousand']]:[[1e9,'Billion'],[1e6,'Million'],[1e3,'Thousand']];
+  const out=[];units.forEach(x=>{if(n>=x[0]){const q=Math.floor(n/x[0]);out.push(q>=1000?words(q):u(q),x[1]);n%=x[0]}});
+  if(n)out.push(u(n));return out.join(' ');
+}
+const curName=()=>({'৳':'Taka','₹':'Rupees','Rs':'Rupees','$':'Dollars','€':'Euros','£':'Pounds'})[cur()]||'';
+const longD=s=>parseD(s).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+function partyCards(d,lTitle,lName,lLines,rTitle,rRows){
+  const y=d.y,w=(PW-2*PM-10)/2,h=92;
+  d.op(c=>{
+    R(c,PM,y,w,h,10,PC.soft,PC.line);R(c,PM+w+10,y,w,h,10,PC.soft,PC.line);
+    T(c,lTitle,PM+14,y+19,{s:8.5,w:700,c:theme()[1]});
+    T(c,lName,PM+14,y+38,{s:fitSize(lName,w-28,15,800,1),w:800,d:1});
+    lLines.filter(Boolean).forEach((l,i)=>T(c,l,PM+14,y+55+i*14,{s:fitSize(l,w-28,9.5),c:PC.mut}));
+    const x=PM+w+24;T(c,rTitle,x,y+19,{s:8.5,w:700,c:theme()[1]});
+    rRows.forEach((r,i)=>{T(c,r[0],x,y+37+i*15,{s:9.5,c:PC.mut});T(c,r[1],PW-PM-14,y+37+i*15,{s:9.5,w:700,a:'right'})});
+  });
+  d.y+=h+18;
+}
+function totalsBlock(d,rows,grand,stamp,wordsLine,paidPct){
+  d.need(rows.length*17+120);const y=d.y,x=PW-PM-230;
+  d.op(c=>{
+    rows.forEach((r,i)=>{T(c,r[0],x+12,y+12+i*17,{s:10,c:PC.mut});T(c,r[1],PW-PM-12,y+12+i*17,{s:10,w:700,c:r[2],a:'right'})});
+    const gy=y+rows.length*17+6;R(c,x,gy,230,40,9,grad(c,x,gy,x+230,gy,theme()[0],theme()[1]));
+    T(c,grand[0],x+12,gy+24,{s:10.5,w:700,c:'#fff'});T(c,grand[1],PW-PM-12,gy+26,{s:fitSize(grand[1],140,17,800,1),w:800,d:1,c:'#fff',a:'right'});
+    if(stamp){c.save();c.translate(PM+92,y+32);c.rotate(-.12);c.globalAlpha=.9;const col=stamp[1];c.strokeStyle=col;c.lineWidth=2.5;const sw=Math.max(110,textW(stamp[0],19,800,1)+28);c.beginPath();if(c.roundRect)c.roundRect(-sw/2,-20,sw,40,8);else c.rect(-sw/2,-20,sw,40);c.stroke();c.lineWidth=.8;c.strokeRect(-sw/2+4,-16,sw-8,32);T(c,stamp[0],0,7,{s:19,w:800,d:1,c:col,a:'center'});c.restore()}
+    if(paidPct!=null){R(c,PM,y+66,200,7,3.5,PC.line);if(paidPct>0)R(c,PM,y+66,Math.max(7,200*Math.min(1,paidPct)),7,3.5,PC.good);T(c,Math.round(100*Math.min(1,paidPct))+'% paid',PM,y+86,{s:8.5,c:PC.mut})}
+  });
+  d.y=y+rows.length*17+62;
+  const lines=wrapText(wordsLine,PW-2*PM-28,10,600),wy=d.y,h=26+lines.length*14;
+  d.op(c=>{R(c,PM,wy,PW-2*PM,h,9,PC.soft,PC.line);T(c,'AMOUNT IN WORDS',PM+14,wy+15,{s:7.5,w:700,c:PC.mut});lines.forEach((l,i)=>T(c,l,PM+14,wy+30+i*14,{s:10,w:600}))});
+  d.y+=h+12;
+}
+const inWords=n=>words(n)+(curName()?' '+curName():'')+' only';
+function receiptDoc(o){
+  const c=cust(o.cid),subT=Math.round(o.qty/1000*o.rate),total=oTotal(o),due=oDue(o),cancel=o.status==='Cancelled';
+  const no=o.no.replace('ORD','INV'),title=cancel?'CANCELLED ORDER':o.paid>0?'MONEY RECEIPT':'INVOICE';
+  const d=PDoc({title,no,sub:'Issued '+longD(today())});
+  partyCards(d,'BILLED TO',c.name,[c.type,c.phone],'ORDER DETAILS',[['Order no.',o.no],['Order date',longD(o.date)],['Delivery status',o.status]]);
+  secTitle(d,'Items');
+  const rows=[[{t:'Bricks, grade '+o.grade,w:600},N(o.qty),M(o.rate)+' / 1,000',M(subT)]];
+  if(Number(o.transport))rows.push([{t:'Transport & delivery',w:600},'-','-',M(o.transport)]);
+  ptable(d,[{h:'Description',w:3},{h:'Quantity',w:1.3,a:'right'},{h:'Rate',w:1.8,a:'right'},{h:'Amount',w:1.6,a:'right'}],rows);
+  const stamp=cancel?['CANCELLED',PC.bad]:due===0?['PAID',PC.good]:o.paid>0?['PART PAID',PC.warn]:['DUE',PC.bad];
+  totalsBlock(d,[['Subtotal',M(subT)],['Transport',M(o.transport)],['Total',M(total)],['Amount received',M(o.paid),PC.good]],['Balance due',M(due)],stamp,
+    o.paid>0?'Received: '+inWords(o.paid):'Order total: '+inWords(total),cancel?null:(total?o.paid/total:0));
+  signatures(d,'Customer signature','Authorised signature');
+  return d;
+}
+function paySlipDoc(w){
+  const last=w.paid&&w.last,gross=last?last.gross:wGross(w),adv=last?last.advance:(w.advance||0),net=last?last.net:wNet(w);
+  const basis={piece:'Per 1,000 bricks',daily:'Per day',monthly:'Monthly salary'}[w.pay];
+  const d=PDoc({title:'PAY SLIP',no:'',sub:'Issued '+longD(today())});
+  partyCards(d,'PAID TO',w.name,[w.role,w.phone],'PAYMENT DETAILS',[['Pay basis',basis],['Rate',M(w.rate)],['Status',w.paid?'Paid'+(last?' on '+fmtD(last.date):''):'Unpaid']]);
+  secTitle(d,'Earnings');
+  ptable(d,[{h:'Description',w:3},{h:'Work done',w:1.6,a:'right'},{h:'Amount',w:1.6,a:'right'}],[[{t:'Wages',w:600},w.pay==='piece'?N(last?last.bricks:w.bricks)+' bricks':(last?last.days:w.days)+' days',M(gross)]]);
+  totalsBlock(d,[['Gross wage',M(gross)],['Advance deducted',M(adv),adv?PC.bad:null]],['Net wage',M(net)],w.paid?['PAID',PC.good]:['UNPAID',PC.warn],'Net wage: '+inWords(net),null);
+  signatures(d,'Worker signature / thumbprint','Authorised signature');
+  return d;
+}
+
+/* ================= reports ================= */
+const RANGES=[['7','Last 7 days'],['30','Last 30 days'],['month','This month'],['all','All time']];
+function period(){
+  const k=UI.repRange,lab=RANGES.find(r=>r[0]===k)[1];
+  const from=k==='all'?'0000':k==='month'?today().slice(0,8)+'01':daysAgo(+k-1);
+  return{in:x=>x>=from&&(k==='all'||x<=today()),label:k==='all'?lab:lab+' ('+fmtD(from)+' to '+fmtD(today())+')'};
+}
+const byDate=(a,b)=>a.date<b.date?-1:a.date>b.date?1:0;
+const rc=(h,w)=>({h,w,a:'right'});
+const lc=(h,w)=>({h,w});
+const REPORTS={
+  daily:['Daily closing','Today at a glance: firing, grades, cash and alerts',()=>{
+    const dt=today(),p=prodOf(dt)||zeroP(dt),tr=S.txns.filter(x=>x.date===dt),inc=sum(tr.filter(x=>x.type==='in'),x=>x.amount),ex=sum(tr.filter(x=>x.type==='out'),x=>x.amount);
+    const d=PDoc({title:'DAILY REPORT',sub:longD(dt)});
+    secTitle(d,'Production');
+    kpis(d,[['Moulded',N(p.molded)],['Fired',N(p.fired)],['Daily target',N(S.settings.target)],['Target reached',Math.round(S.settings.target?100*p.fired/S.settings.target:0)+'%']]);
+    kpis(d,[['Grade A',N(p.a),PC.good],['Grade B',N(p.b)],['Grade C',N(p.c),PC.warn],['Broken',N(p.broken),PC.bad]]);
+    secTitle(d,'Cash');
+    kpis(d,[['Cash in',M(inc),PC.good],['Cash out',M(ex),PC.bad],['Net today',M(inc-ex),inc-ex<0?PC.bad:PC.good]]);
+    ptable(d,[lc('Category',2),lc('Note',4),rc('Amount',1.6)],tr.map(x=>[x.cat,x.note,{t:(x.type==='in'?'+':'-')+M(x.amount),c:x.type==='in'?PC.good:PC.bad,w:700}]),null,'No money in or out today.');
+    secTitle(d,'Yard and kiln');
+    const low=S.inventory.filter(i=>i.stock<i.min).map(i=>i.name);
+    ptable(d,[lc('Item',2),lc('Status',4)],[['Chambers firing',firingText()],['Open orders',String(S.orders.filter(o=>o.status==='Pending'||o.status==='Loaded').length)],['Workers present',S.workers.filter(w=>att(w)==='P').length+' of '+S.workers.length],['Low stock',low.join(', ')||'None']]);
+    return d}],
+  prod:['Production','Moulding, firing, grades and breakage',()=>{
+    const P=period(),l=S.production.filter(p=>P.in(p.date)).sort(byDate),t=k=>sum(l,p=>p[k]);
+    const d=PDoc({title:'PRODUCTION REPORT',sub:P.label});
+    kpis(d,[['Moulded',N(t('molded'))],['Fired',N(t('fired'))],['Grade A share',(t('fired')?Math.round(100*t('a')/t('fired')):0)+'%',PC.good],['Breakage',(t('fired')?(100*t('broken')/t('fired')).toFixed(1):0)+'%',PC.bad]]);
+    const g=l.slice(-30);
+    if(g.length){secTitle(d,l.length>30?'Trend, latest 30 production days':'Daily trend',170);pbars(d,g.map(p=>fmtD(p.date)),[{name:'Moulded',color:'#2A82F0',vals:g.map(p=>p.molded)},{name:'Fired',color:theme()[1],vals:g.map(p=>p.fired)}])}
+    secTitle(d,'Production log');
+    const row=p=>[p.molded,p.fired,p.a,p.b,p.c,p.broken].map(x=>N(x));
+    ptable(d,[lc('Date',1.3),rc('Moulded',1.3),rc('Fired',1.3),rc('Grade A',1.2),rc('Grade B',1.2),rc('Grade C',1.2),rc('Broken',1.1)],l.map(p=>[fmtD(p.date)].concat(row(p))),['Total'].concat(['molded','fired','a','b','c','broken'].map(k=>N(t(k)))));
+    return d}],
+  orders:['Orders & sales','Every order with totals, payments and dues',()=>{
+    const P=period(),l=S.orders.filter(o=>P.in(o.date)).sort(byDate),live=l.filter(o=>o.status!=='Cancelled');
+    const d=PDoc({title:'SALES REPORT',sub:P.label});
+    kpis(d,[['Orders',N(l.length)],['Billed',M(sum(live,oTotal))],['Collected',M(sum(live,o=>o.paid)),PC.good],['Unpaid',M(sum(l,oDue)),PC.bad]]);
+    secTitle(d,'Orders');
+    ptable(d,[lc('Order',1.6),lc('Customer',2.3),lc('Grade',.7),rc('Bricks',1.1),rc('Total',1.5),rc('Paid',1.5),rc('Due',1.4),lc('Status',1.3)],
+      l.map(o=>[o.no+'\n'+fmtD(o.date),cust(o.cid).name,o.grade,N(o.qty),M(oTotal(o)),M(o.paid),{t:M(oDue(o)),c:oDue(o)?PC.bad:PC.good,w:700},o.status]),
+      ['Total','','',N(sum(live,o=>o.qty)),M(sum(live,oTotal)),M(sum(live,o=>o.paid)),M(sum(l,oDue)),'']);
+    return d}],
+  fin:['Finance statement','Income, expenses, profit and where money goes',()=>{
+    const P=period(),l=S.txns.filter(x=>P.in(x.date)).sort(byDate),inc=sum(l.filter(x=>x.type==='in'),x=>x.amount),ex=sum(l.filter(x=>x.type==='out'),x=>x.amount);
+    const d=PDoc({title:'FINANCE STATEMENT',sub:P.label});
+    kpis(d,[['Income',M(inc),PC.good],['Expenses',M(ex),PC.bad],['Net profit',M(inc-ex),inc-ex<0?PC.bad:PC.good],['Margin',inc?Math.round(100*(inc-ex)/inc)+'%':'-']]);
+    const cats={};l.filter(x=>x.type==='out').forEach(x=>cats[x.cat]=(cats[x.cat]||0)+x.amount);
+    const items=Object.keys(cats).map(k=>({label:k,val:cats[k]})).sort((a,b)=>b.val-a.val);
+    if(items.length){secTitle(d,'Expenses by category');hbars(d,items,M)}
+    secTitle(d,'Transactions');
+    ptable(d,[lc('Date',1.1),lc('Category',2),lc('Note',3),rc('Income',1.5),rc('Expense',1.5)],l.map(x=>[fmtD(x.date),x.cat,x.note,{t:x.type==='in'?M(x.amount):'',c:PC.good},{t:x.type==='out'?M(x.amount):'',c:PC.bad}]),['Total','','',M(inc),M(ex)]);
+    return d}],
+  pay:['Payroll sheet','Gross, advances and net for every worker',()=>{
+    const d=PDoc({title:'PAYROLL SHEET',sub:'As of '+longD(today())});
+    const l=S.workers,v=w=>w.paid&&w.last?w.last:{gross:wGross(w),advance:w.advance||0,net:wNet(w)};
+    kpis(d,[['Workers',N(l.length)],['Gross payroll',M(sum(l,w=>v(w).gross))],['Advances',M(sum(l,w=>v(w).advance))],['Still to pay',M(sum(l.filter(w=>!w.paid),wNet)),PC.bad]]);
+    secTitle(d,'Workers');
+    ptable(d,[lc('Worker',2),lc('Role',2),rc('Gross',1.3),rc('Advance',1.2),rc('Net',1.3),lc('Status',.9),lc('Signature',1.3)],
+      l.map(w=>[{t:w.name,w:600},w.role,M(v(w).gross),M(v(w).advance),{t:M(v(w).net),w:700},{t:w.paid?'Paid':'Unpaid',c:w.paid?PC.good:PC.warn,w:700},'']),
+      ['Total','',M(sum(l,w=>v(w).gross)),M(sum(l,w=>v(w).advance)),M(sum(l,w=>v(w).net)),'','']);
+    return d}],
+  dues:['Customer dues','Who owes money, largest balance first',()=>{
+    const d=PDoc({title:'CUSTOMER DUES',sub:'As of '+longD(today())});
+    const l=S.customers.map(c=>{const os=S.orders.filter(o=>o.cid===c.id&&o.status!=='Cancelled');return{c,n:os.length,b:sum(os,oTotal),p:sum(os,o=>o.paid),d:sum(os,oDue)}}).filter(x=>x.d>0).sort((a,b)=>b.d-a.d);
+    kpis(d,[['Customers with dues',N(l.length)],['Total billed to them',M(sum(l,x=>x.b))],['Outstanding',M(sum(l,x=>x.d)),PC.bad]]);
+    secTitle(d,'Balances');
+    ptable(d,[lc('Customer',2.4),lc('Phone',1.6),rc('Orders',.8),rc('Billed',1.5),rc('Paid',1.5),rc('Balance',1.5)],l.map(x=>[{t:x.c.name,w:600},x.c.phone,N(x.n),M(x.b),M(x.p),{t:M(x.d),c:PC.bad,w:700}]),['Total','','',M(sum(l,x=>x.b)),M(sum(l,x=>x.p)),M(sum(l,x=>x.d))],'No outstanding balances.');
+    return d}],
+  stock:['Stock report','Quantities, reorder levels and value',()=>{
+    const d=PDoc({title:'STOCK REPORT',sub:'As of '+longD(today())});
+    const l=S.inventory;
+    kpis(d,[['Items',N(l.length)],['Stock value',M(sum(l,i=>i.stock*i.price))],['Below minimum',N(l.filter(i=>i.stock<i.min).length),PC.bad]]);
+    secTitle(d,'Inventory');
+    ptable(d,[lc('Item',2.4),rc('In stock',1.4),rc('Minimum',1.3),rc('Unit price',1.4),rc('Value',1.6),lc('Level',1)],l.map(i=>[{t:i.name,w:600},N(i.stock,1)+' '+i.unit,N(i.min),M(i.price),M(i.stock*i.price),{t:i.stock<i.min?'Low':'OK',c:i.stock<i.min?PC.bad:PC.good,w:700}]),['Total','','','',M(sum(l,i=>i.stock*i.price)),'']);
+    return d}],
+  kiln:['Kiln chamber sheet','Stage, temperature and notes for all 16 chambers',()=>{
+    const d=PDoc({title:'KILN STATUS',sub:longD(today())+', '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})});
+    const cnt={};for(let i=0;i<16;i++)cnt[stOf(i)]=(cnt[stOf(i)]||0)+1;
+    kpis(d,[['Chambers firing',String(cnt.fire||0),theme()[1]],['Under repair',String(cnt.repair||0)],['Bricks in kiln',N(sum(Array.from({length:16},(_,i)=>bricksIn(i))))],['Capacity each',N(S.settings.cap)]]);
+    secTitle(d,'Chambers');
+    ptable(d,[lc('Chamber',1),lc('Stage',1.8),rc('Temperature',1.2),rc('Bricks',1.2),lc('Set by',1),lc('Note',3)],Array.from({length:16},(_,i)=>[{t:'C'+(i+1),w:700},{t:ST_NAME[stOf(i)],c:stOf(i)==='fire'?PC.bad:PC.ink,w:stOf(i)==='fire'?700:400},tOf(i)+'°C',N(bricksIn(i)),S.ovr&&S.ovr[i]?'Manual':'Cycle',(S.chNote&&S.chNote[i])||'']));
+    return d}]
+};
+const reportPdf=k=>openPdf(REPORTS[k][2],REPORTS[k][0].replace(/&/g,'and')+' '+today());
 
 /* ================= accounts + cloud sync (Supabase) ================= */
 const SB_URL='https://ptuyfndssufkwceoldga.supabase.co',SB_KEY='sb_publishable_f1E0o8qh2af_IVQRY_sKAw_eVsKVYd6';
@@ -1525,8 +1946,8 @@ async function offlineEnter(e,p){
 }
 async function enter(user,quiet){
   UIDU=user.id;CUR=user.email||'';KEY='bkms.cloud.'+UIDU;
-  const m=metaGet(),local=readLocal();let row=null,net=true;window.__enterErr='';
-  try{const r=await sb.from('app_state').select('data,rev').eq('user_id',UIDU).maybeSingle();if(r.error)throw r.error;row=r.data}catch(e){net=false;window.__enterErr=(e&&(e.message||e.code))||''}
+  const m=metaGet(),local=readLocal();let row=null,net=true;
+  try{const r=await sb.from('app_state').select('data,rev').eq('user_id',UIDU).maybeSingle();if(r.error)throw r.error;row=r.data}catch(e){net=false}
   if(row&&row.data&&row.data.settings){
     if(local&&m.dirty&&(m.rev||0)<row.rev){
       if(confirm("This device has unsynced changes, but the account was also changed on another device.\n\nOK = keep THIS device's data\nCancel = use the other device's data")){S=local}
@@ -1563,7 +1984,7 @@ Object.assign(FORMS,{
       if(net){if(await offlineEnter(e,p)){fails=0;return}err('loginErr','No internet connection. Connect once to sign in on this device.');shake(f);return}
       failed();err('loginErr',/confirm/i.test(r.error.message||'')?'Please confirm your email first: open the link we sent you.':'Wrong email or password. Try again.');shake(f);f.elements.pass.select();return}
     fails=0;cacheLock(e,p,r.data.user.id);
-    if(!(await enter(r.data.user))){err('loginErr','Could not load your data. Check your internet connection and try again.'+(window.__enterErr?' ['+window.__enterErr+']':''));shake(f)}},
+    if(!(await enter(r.data.user))){err('loginErr','Could not load your data. Check your internet connection and try again.');shake(f)}},
   signup:async f=>{const g=k=>f.elements[k].value.trim(),e=g('user').toLowerCase(),p=f.elements.pass.value;
     const bad=!EMAIL_RE.test(e)?'Enter a valid email address.':p.length<6?'Password needs at least 6 characters.':p!==f.elements.pass2.value?'Passwords do not match.':!sb?NOSVC:'';
     if(bad){err('signupErr',bad);shake(f);return}
