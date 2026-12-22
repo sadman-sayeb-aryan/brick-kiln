@@ -692,8 +692,9 @@ const oDue=o=>o.status==='Cancelled'?0:Math.max(0,oTotal(o)-o.paid);
 const prodOf=d=>S.production.find(p=>p.date===d);
 const att=w=>(w.att&&w.att.d===today())?w.att.v:null;
 const wGross=w=>w.pay==='piece'?Math.round(w.bricks/1000*w.rate):w.pay==='daily'?Math.round(w.days*w.rate):w.rate;
-const wNet=w=>Math.max(0,wGross(w)-(w.advance||0));
-const keepSlip=w=>{w.last={date:today(),gross:wGross(w),advance:w.advance||0,net:wNet(w),bricks:w.bricks,days:w.days}};
+const wDue=w=>wGross(w)+(w.carry||0);
+const wRecover=w=>Math.max(0,Math.min(w.advance||0,wDue(w),w.inst>0?w.inst:Infinity));
+const wNet=w=>Math.round((wDue(w)-wRecover(w))*100)/100;
 const logAct=(msg,kind)=>{S.log.unshift({t:Date.now(),msg,kind:kind||'info'});if(S.log.length>40)S.log.length=40};
 const addTxn=(type,cat,note,amount,date)=>S.txns.push({id:nid(),date:date||today(),type,cat,note,amount:Number(amount)||0});
 const inRange=(d,days)=>d>=daysAgo(days-1);
@@ -1064,25 +1065,25 @@ function vInventory(){
 /* ================= workers & payroll ================= */
 function vWorkers(){
   const present=S.workers.filter(w=>att(w)==='P').length,absent=S.workers.filter(w=>att(w)==='A').length;
-  const gross=sum(S.workers,wGross),adv=sum(S.workers,w=>w.advance||0),net=sum(S.workers.filter(w=>!w.paid),wNet);
+  const gross=sum(S.workers,w=>payRow(w).gross),adv=sum(S.workers,w=>w.advance||0),net=sum(S.workers.filter(w=>!w.paid),wNet);
   const cards=S.workers.map(w=>{const a=att(w);return `<div class="att ${a||''}">${avatar(w.name)}<div class="grow"><b>${esc(w.name)}</b><small>${esc(w.role)}</small></div><div class="pa"><button type="button" class="${a==='P'?'on p':''}" data-act="workAtt" data-id="${w.id}" data-v="P" title="Present" aria-label="Mark ${esc(w.name)} present">P</button><button type="button" class="${a==='A'?'on a':''}" data-act="workAtt" data-id="${w.id}" data-v="A" title="Absent" aria-label="Mark ${esc(w.name)} absent">A</button></div></div>`}).join('');
   const typ={piece:'Per 1,000 bricks',daily:'Per day',monthly:'Monthly'};
-  const rows=S.workers.map(w=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${avatar(w.name)}<div><b>${esc(w.name)}</b><br><small style="color:var(--muted)">${esc(w.role)}</small></div></div></td><td>${typ[w.pay]} · ${M(w.rate)}</td><td class="r">${w.pay==='piece'?N(w.bricks)+' bricks':w.pay==='daily'?w.days+' days':w.days+' days'}</td><td class="r">${M(wGross(w))}</td><td class="r">${w.advance?M(w.advance):'-'}</td><td class="r"><b>${M(wNet(w))}</b></td><td>${w.paid?pill('Paid','good'):pill('Unpaid','warn')}</td><td class="r"><div class="acts">${w.pay==='piece'?xbtn('workBricks','factory','Add bricks','data-id="'+w.id+'"'):''}${xbtn('workAdv','coins','Give advance','data-id="'+w.id+'"')}${w.paid?'':xbtn('workPay','check','Pay now','data-id="'+w.id+'"','teal')}${xbtn('workSlip','report','Pay slip PDF','data-id="'+w.id+'"')}${xbtn('workEdit','edit','Edit','data-id="'+w.id+'"')}${xbtn('workDel','trash','Remove','data-id="'+w.id+'"','danger')}</div></td></tr>`);
-  return vhead('Workers & payroll','Attendance, piece rates, advances and wages.',btn('workPayAll','Pay all unpaid','check','teal')+btn('workAdd','Add worker','plus','primary'))+`
+  const rows=S.workers.map(w=>{const r=payRow(w);return `<tr><td><div style="display:flex;align-items:center;gap:10px">${avatar(w.name)}<div><b>${esc(w.name)}</b><br><small style="color:var(--muted)">${esc(w.role)}</small></div></div></td><td>${typ[w.pay]} · ${M(w.rate)}</td><td class="r">${w.pay==='piece'?N(r.bricks)+' bricks':r.days+' days'}</td><td class="r">${M(r.gross)}${r.carry?`<br><small style="color:var(--muted)">${M(r.carry)} carried</small>`:''}</td><td class="r">${r.rec?M(r.rec):'-'}</td><td class="r"><b>${M(r.net)}</b></td><td>${w.paid?pill('Paid','good'):pill('Unpaid','warn')}</td><td class="r"><div class="acts">${w.pay==='piece'?xbtn('workBricks','factory','Add bricks','data-id="'+w.id+'"'):''}${xbtn('workAdv','coins','Give advance','data-id="'+w.id+'"')}${w.paid?'':xbtn('workPay','check','Pay now','data-id="'+w.id+'"','teal')}${xbtn('workSlip','report','Pay slip PDF','data-id="'+w.id+'"')}${xbtn('workEdit','edit','Edit','data-id="'+w.id+'"')}${xbtn('workDel','trash','Remove','data-id="'+w.id+'"','danger')}</div></td></tr>`});
+  return vhead('Workers & payroll','Attendance, piece rates, advances and wages.',btn('payClose','Close pay period','cal')+btn('workPayAll','Pay all unpaid','check','teal')+btn('workAdd','Add worker','plus','primary'))+`
   <div class="grid tiles"><div class="tile t-violet"><div class="tile-top"><span>Present today</span>${ico('users')}</div>${countEl(present)}<small>${absent} absent, ${S.workers.length-present-absent} unmarked</small></div>
-  <div class="tile t-sky"><div class="tile-top"><span>Gross payroll</span>${ico('wallet')}</div>${countEl(gross,'kmoney')}<small>this month so far</small></div>
-  <div class="tile t-amber"><div class="tile-top"><span>Advances given</span>${ico('coins')}</div>${countEl(adv,'kmoney')}<small>deducted at payment</small></div>
+  <div class="tile t-sky"><div class="tile-top"><span>Gross payroll</span>${ico('wallet')}</div>${countEl(gross,'kmoney')}<small>this pay period</small></div>
+  <div class="tile t-amber"><div class="tile-top"><span>Advance owed</span>${ico('coins')}</div>${countEl(adv,'kmoney')}<small>see Advance ledger</small></div>
   <div class="tile t-green"><div class="tile-top"><span>Net still to pay</span>${ico('check')}</div>${countEl(net,'kmoney')}<small>${S.workers.filter(w=>!w.paid).length} unpaid workers</small></div></div>
   ${card('Attendance today',S.workers.length?`<div class="att-grid stagger">${cards}</div>`:empty('No workers yet. Add your first worker.'),{sub:'Tap P or A. Present days feed the payroll.'})}
   <div style="height:18px"></div>
-  ${card('Payroll',table([['Worker'],['Pay basis'],['Work','r'],['Gross','r'],['Advance','r'],['Net','r'],['Status'],['','r']],rows,'No workers yet.'))}`;
+  ${card('Payroll',table([['Worker'],['Pay basis'],['Work','r'],['Gross','r'],['Advance back','r'],['Net','r'],['Status'],['','r']],rows,'No workers yet.'))}`;
 }
 
 /* ================= orders ================= */
 function vOrders(){
   const f=UI.orderFilter,list=S.orders.filter(o=>f==='All'||o.status===f);
   const open=S.orders.filter(o=>o.status==='Pending'||o.status==='Loaded');
-  const rows=list.map(o=>`<tr><td><b>${esc(o.no)}</b><br><small style="color:var(--muted)">${fmtD(o.date)}</small></td><td>${esc(cust(o.cid).name)}</td><td>${esc(o.grade)}</td><td class="r">${N(o.qty)}</td><td class="r">${M(o.rate)}</td><td class="r">${M(oTotal(o))}</td><td class="r">${M(o.paid)}</td><td class="r"><b>${oDue(o)?M(oDue(o)):'Paid'}</b></td><td>${stPill(o.status)}</td><td class="r"><div class="acts">${o.status==='Pending'||o.status==='Loaded'?xbtn('ordNext','arrow',o.status==='Pending'?'Mark loaded':'Mark delivered','data-id="'+o.id+'"','teal'):''}${oDue(o)?xbtn('ordPay','coins','Receive payment','data-id="'+o.id+'"'):''}${xbtn('ordInv','invoice','Receipt / PDF','data-id="'+o.id+'"')}${xbtn('ordDel','trash','Delete','data-id="'+o.id+'"','danger')}</div></td></tr>`);
+  const rows=list.map(o=>`<tr><td><b>${esc(o.no)}</b><br><small style="color:var(--muted)">${fmtD(o.date)}</small></td><td>${esc(cust(o.cid).name)}</td><td>${esc(o.grade)}</td><td class="r">${N(o.qty)}</td><td class="r">${M(o.rate)}</td><td class="r">${M(oTotal(o))}</td><td class="r">${M(o.paid)}</td><td class="r"><b>${oDue(o)?M(oDue(o)):'Paid'}</b></td><td>${stPill(o.status)}</td><td class="r"><div class="acts">${o.status==='Pending'||o.status==='Loaded'?xbtn('ordNext','arrow',o.status==='Pending'?'Mark loaded':'Mark delivered','data-id="'+o.id+'"','teal'):''}${oDue(o)?xbtn('ordPay','coins','Receive payment','data-id="'+o.id+'"'):''}${o.status!=='Cancelled'?xbtn('ordChallan','truck','Delivery challan','data-id="'+o.id+'"'):''}${xbtn('ordInv','invoice','Receipt / PDF','data-id="'+o.id+'"')}${xbtn('ordDel','trash','Delete','data-id="'+o.id+'"','danger')}</div></td></tr>`);
   return vhead('Orders & sales','Book orders, track deliveries and collect payments.',btn('ordAdd','New order','plus','primary'))+`
   <div class="grid tiles"><div class="tile t-green"><div class="tile-top"><span>Open orders</span>${ico('truck')}</div>${countEl(open.length)}<small>${N(sum(open,o=>o.qty))} bricks committed</small></div>
   <div class="tile t-amber"><div class="tile-top"><span>Billed, 30 days</span>${ico('invoice')}</div>${countEl(sum(S.orders.filter(o=>o.status!=='Cancelled'&&inRange(o.date,30)),oTotal),'kmoney')}<small>all non-cancelled orders</small></div>
@@ -1416,7 +1417,7 @@ function csvFor(k){
   if(k==='prod')return csv([['Date','Moulded','Fired','Grade A','Grade B','Grade C','Broken']].concat(S.production.map(p=>[p.date,p.molded,p.fired,p.a,p.b,p.c,p.broken])));
   if(k==='orders')return csv([['Order','Date','Customer','Grade','Bricks','Rate per 1000','Transport','Total','Paid','Due','Status']].concat(S.orders.map(o=>[o.no,o.date,cust(o.cid).name,o.grade,o.qty,o.rate,o.transport,oTotal(o),o.paid,oDue(o),o.status])));
   if(k==='fin')return csv([['Date','Type','Category','Note','Amount']].concat(S.txns.map(x=>[x.date,x.type==='in'?'Income':'Expense',x.cat,x.note,x.amount])));
-  return csv([['Worker','Role','Basis','Rate','Gross','Advance','Net','Paid']].concat(S.workers.map(w=>[w.name,w.role,w.pay,w.rate,wGross(w),w.advance||0,wNet(w),w.paid?'Yes':'No'])));
+  return csv([['Worker','Role','Basis','Rate','Gross','Advance','Net','Paid']].concat(S.workers.map(w=>{const r=payRow(w);return[w.name,w.role,w.pay,w.rate,r.gross,r.rec,r.net,w.paid?'Yes':'No']})));
 }
 function importModal(){
   const m=openModal({title:'Restore from backup',sub:'Paste a backup you copied earlier. This replaces all current data.',wide:true,body:`<textarea class="copy-box" id="impBox" placeholder="Paste backup JSON here"></textarea><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px"><button class="btn ghost" type="button" data-close><span>Cancel</span></button><button class="btn primary" type="button" id="impGo"><span>Restore</span></button></div>`});
@@ -1487,18 +1488,15 @@ const ACT={
   invDel:el=>ask({title:'Delete this stock item?',msg:'Its stock record will be removed.',yes:'Delete',danger:1},()=>{S.inventory=S.inventory.filter(i=>i.id!==el.dataset.id);save();refresh()}),
   workAdd:()=>workerForm(),
   workEdit:el=>workerForm(byId(S.workers,el)),
-  workDel:el=>ask({title:'Remove this worker?',msg:'Their payroll record will be deleted.',yes:'Remove',danger:1},()=>{S.workers=S.workers.filter(w=>w.id!==el.dataset.id);save();refresh()}),
+  workDel:el=>ask({title:'Remove this worker?',msg:(byId(S.workers,el).advance>0?'They still owe '+M(byId(S.workers,el).advance)+' in advance, which will be written off. ':'')+'Their payroll record will be deleted.',yes:'Remove',danger:1},()=>{S.workers=S.workers.filter(w=>w.id!==el.dataset.id);save();refresh()}),
   workAtt:el=>{const w=byId(S.workers,el),v=el.dataset.v,prev=att(w);if(prev===v)return;if(v==='P')w.days++;else if(prev==='P')w.days=Math.max(0,w.days-1);w.att={d:today(),v};save();refresh()},
   workBricks:el=>{const w=byId(S.workers,el);openForm({title:'Add bricks for '+w.name,fields:[{k:'n',label:'Bricks produced',type:'number',value:'',req:1}],onSubmit:v=>{w.bricks+=Math.max(0,v.n);save();refresh();toast('Bricks added','good')}})},
-  workAdv:el=>{const w=byId(S.workers,el);openForm({title:'Advance for '+w.name,sub:'Deducted from the next wage payment.',fields:[{k:'n',label:'Advance amount',type:'number',value:'',req:1}],onSubmit:v=>{if(v.n<=0)return false;w.advance=(w.advance||0)+v.n;addTxn('out','Labour','Advance: '+w.name,v.n);logAct('Advance '+M(v.n)+' given to '+w.name,'cash');save();refresh();toast('Advance recorded','good')}})},
-  workPay:el=>{const w=byId(S.workers,el),n=wNet(w);ask({title:'Pay '+w.name+'?',msg:'Net wage '+M(n)+' will be recorded as a labour expense.',yes:'Pay '+M(n)},()=>{addTxn('out','Labour','Wages: '+w.name,n);keepSlip(w);w.paid=true;w.advance=0;logAct('Paid '+M(n)+' to '+w.name,'cash');save();refresh();toast('Wage paid','good');fxBurst(innerWidth/2,innerHeight/3,34)})},
-  workPayAll:()=>{const u=S.workers.filter(w=>!w.paid),t=sum(u,wNet);if(!u.length){toast('Everyone is already paid','info');return}ask({title:'Pay all unpaid workers?',msg:u.length+' workers, '+M(t)+' in total.',yes:'Pay '+M(t)},()=>{u.forEach(w=>{addTxn('out','Labour','Wages: '+w.name,wNet(w));keepSlip(w);w.paid=true;w.advance=0});logAct('Payroll of '+M(t)+' paid to '+u.length+' workers','cash');save();refresh();toast('Payroll paid','good');fxBurst(innerWidth/2,innerHeight/3,70)})},
   ordAdd:()=>orderForm(),
   ordFilter:el=>{UI.orderFilter=el.dataset.v;refresh()},
   ordNext:el=>{const o=byId(S.orders,el);o.status=o.status==='Pending'?'Loaded':'Delivered';logAct(o.no+' marked '+o.status.toLowerCase(),'order');save();refresh();toast(o.no+' is now '+o.status.toLowerCase(),'good');if(o.status==='Delivered')burstAt(el)},
   ordPay:el=>{const o=byId(S.orders,el);payForm('Payment for '+o.no,oDue(o),a=>{o.paid+=a;addTxn('in','Sales',o.no+' payment',a);logAct('Received '+M(a)+' for '+o.no,'cash');save();refresh();toast('Payment recorded','good');fxBurst(innerWidth/2,innerHeight/3,40)})},
   ordInv:el=>invoiceModal(byId(S.orders,el)),
-  ordDel:el=>ask({title:'Delete this order?',msg:'Payments already recorded in Finance stay as they are.',yes:'Delete',danger:1},()=>{S.orders=S.orders.filter(o=>o.id!==el.dataset.id);save();refresh()}),
+  ordDel:el=>ask({title:'Delete this order?',msg:'Payments already recorded in Finance stay as they are.',yes:'Delete',danger:1},()=>{S.orders=S.orders.filter(o=>o.id!==el.dataset.id);S.challans=(S.challans||[]).filter(c=>c.oid!==el.dataset.id);save();refresh()}),
   custAdd:()=>custForm(),
   custEdit:el=>custForm(byId(S.customers,el)),
   custPay:el=>{const c=byId(S.customers,el),os=S.orders.filter(o=>o.cid===c.id&&oDue(o)>0).sort((a,b)=>a.date<b.date?-1:1),d=sum(os,oDue);payForm('Payment from '+c.name,d,a=>{let left=a;os.forEach(o=>{const x=Math.min(left,oDue(o));o.paid+=x;left-=x});addTxn('in','Sales','Payment from '+c.name,a);logAct('Received '+M(a)+' from '+c.name,'cash');save();refresh();toast('Payment applied to oldest orders first','good');fxBurst(innerWidth/2,innerHeight/3,40)})},
@@ -1786,12 +1784,12 @@ function receiptDoc(o){
   return d;
 }
 function paySlipDoc(w){
-  const last=w.paid&&w.last,gross=last?last.gross:wGross(w),adv=last?last.advance:(w.advance||0),net=last?last.net:wNet(w);
+  const last=paidSlip(w),r=payRow(w),gross=r.gross,adv=r.rec,net=r.net;
   const basis={piece:'Per 1,000 bricks',daily:'Per day',monthly:'Monthly salary'}[w.pay];
   const d=PDoc({title:'PAY SLIP',no:'',sub:'Issued '+longD(today())});
   partyCards(d,'PAID TO',w.name,[w.role,w.phone],'PAYMENT DETAILS',[['Pay basis',basis],['Rate',M(w.rate)],['Status',w.paid?'Paid'+(last?' on '+fmtD(last.date):''):'Unpaid']]);
   secTitle(d,'Earnings');
-  ptable(d,[{h:'Description',w:3},{h:'Work done',w:1.6,a:'right'},{h:'Amount',w:1.6,a:'right'}],[[{t:'Wages',w:600},w.pay==='piece'?N(last?last.bricks:w.bricks)+' bricks':(last?last.days:w.days)+' days',M(gross)]]);
+  ptable(d,[{h:'Description',w:3},{h:'Work done',w:1.6,a:'right'},{h:'Amount',w:1.6,a:'right'}],[[{t:'Wages',w:600},w.pay==='piece'?N(r.bricks)+' bricks':r.days+' days',M(gross-r.carry)]].concat(r.carry?[[{t:'Unpaid from earlier periods',w:600},'-',M(r.carry)]]:[]));
   totalsBlock(d,[['Gross wage',M(gross)],['Advance deducted',M(adv),adv?PC.bad:null]],['Net wage',M(net)],w.paid?['PAID',PC.good]:['UNPAID',PC.warn],'Net wage: '+inWords(net),null);
   signatures(d,'Worker signature / thumbprint','Authorised signature');
   return d;
@@ -1852,7 +1850,7 @@ const REPORTS={
     return d}],
   pay:['Payroll sheet','Gross, advances and net for every worker',()=>{
     const d=PDoc({title:'PAYROLL SHEET',sub:'As of '+longD(today())});
-    const l=S.workers,v=w=>w.paid&&w.last?w.last:{gross:wGross(w),advance:w.advance||0,net:wNet(w)};
+    const l=S.workers,v=w=>{const r=payRow(w);return{gross:r.gross,advance:r.rec,net:r.net}};
     kpis(d,[['Workers',N(l.length)],['Gross payroll',M(sum(l,w=>v(w).gross))],['Advances',M(sum(l,w=>v(w).advance))],['Still to pay',M(sum(l.filter(w=>!w.paid),wNet)),PC.bad]]);
     secTitle(d,'Workers');
     ptable(d,[lc('Worker',2),lc('Role',2),rc('Gross',1.3),rc('Advance',1.2),rc('Net',1.3),lc('Status',.9),lc('Signature',1.3)],
@@ -1882,6 +1880,276 @@ const REPORTS={
     return d}]
 };
 const reportPdf=k=>openPdf(REPORTS[k][2],REPORTS[k][0].replace(/&/g,'and')+' '+today());
+
+/* ================= shared helpers for ledgers ================= */
+const Q=k=>S[k]||(S[k]=[]);
+const round2=n=>Math.round(n*100)/100;
+const mkTxn=(type,cat,note,amount,date,kind)=>{const t={id:nid(),date:date||today(),type,cat,note,amount:Number(amount)||0};if(kind)t.kind=kind;S.txns.push(t);return t.id};
+const dropTxn=id=>{if(id)S.txns=S.txns.filter(t=>t.id!==id)};
+const done=msg=>{save();refresh();toast(msg,'good')};
+const dateOk=v=>/^\d{4}-\d{2}-\d{2}$/.test(v);
+const newest=(a,b)=>a.date<b.date?1:a.date>b.date?-1:0;
+const tile=(c,t,ic,v,f,sub)=>`<div class="tile t-${c}"><div class="tile-top"><span>${t}</span>${ico(ic)}</div>${countEl(v,f)}<small>${sub||''}</small></div>`;
+CAT_IN.push('Advance returned');
+
+/* ================= payroll periods ================= */
+/* what a paid worker was paid; used so paid rows never change afterwards */
+const paidSlip=w=>w.paid&&w.last?w.last:null;
+const payRow=w=>{const s=paidSlip(w);if(s)return{gross:s.gross+(s.carry||0),carry:s.carry||0,rec:s.advance,net:s.net,bricks:s.bricks,days:s.days};
+  if(w.paid)return{gross:wGross(w),carry:0,rec:0,net:wGross(w),bricks:w.bricks,days:w.days};
+  return{gross:wDue(w),carry:w.carry||0,rec:wRecover(w),net:wNet(w),bricks:w.bricks,days:w.days}};
+function payWorker(w,rec){
+  const gross=wGross(w),carry=w.carry||0,net=round2(gross+carry-rec);
+  w.last={date:today(),gross,carry,advance:rec,net,bricks:w.bricks,days:w.days};
+  if(rec>0){w.advance=round2((w.advance||0)-rec);Q('ledger').push({id:nid(),wid:w.id,date:today(),type:'repay',via:'wage',amount:rec,note:'Taken from wages'})}
+  if(net>0)mkTxn('out','Labour','Wages: '+w.name,net);
+  w.paid=true;w.carry=0;
+}
+ACT.workPay=el=>{const w=byId(S.workers,el),due=wDue(w),bal=w.advance||0;
+  openForm({title:'Pay '+w.name,sub:'Wage due '+M(due)+(w.carry?' (includes '+M(w.carry)+' from earlier periods)':'')+' · Advance owed '+M(bal),
+    fields:bal?[{k:'rec',label:'Take back from this wage',type:'number',value:wRecover(w)}]:[{type:'note',html:'Net to pay: <b>'+M(due)+'</b>'}],submit:'Pay',
+    onSubmit:v=>{const rec=bal?v.rec:0;if(rec<0||rec>Math.min(bal,due)){toast('Enter an amount from 0 to '+M(Math.min(bal,due)),'warn');return false}
+      payWorker(w,rec);logAct('Paid '+M(w.last.net)+' to '+w.name,'cash');done('Paid '+M(w.last.net))}})};
+ACT.workPayAll=()=>{const u=S.workers.filter(w=>!w.paid),t=sum(u,wNet),r=sum(u,wRecover);if(!u.length){toast('Everyone is already paid','info');return}
+  ask({title:'Pay all unpaid workers?',msg:u.length+' workers, '+M(t)+' to pay. '+M(r)+' of advances will be taken back.',yes:'Pay '+M(t)},()=>{u.forEach(w=>payWorker(w,wRecover(w)));logAct('Payroll of '+M(t)+' paid to '+u.length+' workers','cash');done('Payroll paid');fxBurst(innerWidth/2,innerHeight/3,70)})};
+ACT.payClose=()=>{
+  if(!S.workers.length){toast('Add a worker first','warn');return}
+  const un=S.workers.filter(w=>!w.paid&&wDue(w)>0),owed=sum(un,wDue),prev=Q('payPeriods')[0];
+  openForm({title:'Close pay period',sub:un.length?un.length+' workers are not paid yet. Their '+M(owed)+' will be carried into the next period.':'Everyone is paid. Work counts will start again from zero.',submit:'Close period',
+    fields:[{k:'from',label:'Period from',type:'date',value:prev?prev.to:today().slice(0,8)+'01',req:1,half:1},{k:'to',label:'Period to',type:'date',value:today(),req:1,half:1}],
+    onSubmit:v=>{
+      if(!dateOk(v.from)||!dateOk(v.to)||v.from>v.to){toast('Check the period dates','warn');return false}
+      const rows=S.workers.map(w=>{const r=payRow(w);return{wid:w.id,name:w.name,role:w.role,pay:w.pay,rate:w.rate,bricks:r.bricks,days:r.days,gross:r.gross,rec:w.paid?r.rec:0,net:w.paid?r.net:r.gross,paid:!!w.paid,paidOn:w.paid&&w.last?w.last.date:''}});
+      S.payPeriods.unshift({id:nid(),from:v.from,to:v.to,closed:today(),rows});
+      S.workers.forEach(w=>{
+        const s=paidSlip(w);
+        /* work added after the payment moves into the new period */
+        if(w.paid){w.bricks=s?Math.max(0,w.bricks-s.bricks):0;w.days=s?Math.max(0,w.days-s.days):0;w.carry=0}
+        else{w.carry=wDue(w);w.bricks=0;w.days=0}
+        w.paid=false;w.last=null});
+      logAct('Pay period closed: '+fmtD(v.from)+' to '+fmtD(v.to),'cash');done('New pay period started')}})};
+ACT.periodPdf=el=>{const p=byId(Q('payPeriods'),el);openPdf(()=>periodDoc(p),'Payroll '+p.from+' to '+p.to)};
+function periodDoc(p){
+  const d=PDoc({title:'PAYROLL HISTORY',sub:longD(p.from)+' to '+longD(p.to)});
+  kpis(d,[['Workers',N(p.rows.length)],['Paid out',M(sum(p.rows.filter(r=>r.paid),r=>r.net)),PC.good],['Advance taken back',M(sum(p.rows,r=>r.rec))],['Carried forward',M(sum(p.rows.filter(r=>!r.paid),r=>r.net)),PC.bad]]);
+  secTitle(d,'Workers');
+  ptable(d,[lc('Worker',2),rc('Work',1.3),rc('Gross',1.3),rc('Advance',1.2),rc('Net',1.3),lc('Status',1.2)],p.rows.map(r=>[{t:r.name+'\n'+r.role,w:600},r.pay==='piece'?N(r.bricks)+' br.':r.days+' days',M(r.gross),M(r.rec),{t:M(r.net),w:700},{t:r.paid?'Paid '+(r.paidOn?fmtD(r.paidOn):''):'Carried',c:r.paid?PC.good:PC.warn,w:700}]),
+    ['Total','',M(sum(p.rows,r=>r.gross)),M(sum(p.rows,r=>r.rec)),M(sum(p.rows,r=>r.net)),'']);
+  return d;
+}
+const historyCard=()=>{const l=Q('payPeriods');return card('Payment history',table([['Period'],['Paid out','r'],['Advance back','r'],['Carried','r'],['','r']],l.map(p=>`<tr><td><b>${fmtD(p.from)} to ${fmtD(p.to)}</b></td><td class="r">${M(sum(p.rows.filter(r=>r.paid),r=>r.net))}</td><td class="r">${M(sum(p.rows,r=>r.rec))}</td><td class="r">${M(sum(p.rows.filter(r=>!r.paid),r=>r.net))}</td><td class="r"><div class="acts">${xbtn('periodPdf','report','Period PDF','data-id="'+p.id+'"')}</div></td></tr>`),'No closed periods yet. Use Close pay period when a week or month ends.'))};
+VIEWS.workers=()=>vWorkers()+'<div style="height:18px"></div>'+historyCard();
+
+/* ================= advance (dadon) ledger ================= */
+const ledgerOf=w=>Q('ledger').filter(e=>e.wid===w.id);
+const openingOf=w=>round2((w.advance||0)-sum(ledgerOf(w),e=>e.type==='give'?e.amount:-e.amount));
+function advForm(w,type){
+  const give=type==='give',list=S.workers.filter(x=>give||x.advance>0);
+  if(!list.length){toast(give?'Add a worker first':'Nobody owes an advance','warn');return}
+  openForm({title:give?'Give advance (dadon)':'Receive cash repayment',sub:give?'Paid in cash now and taken back from wages later.':'For money returned by hand, not taken from wages.',fields:[
+    {k:'wid',label:'Worker',type:'select',options:list.map(x=>[x.id,x.name+' · owes '+M(x.advance||0)]),value:(w||list[0]).id},
+    {k:'amt',label:'Amount',type:'number',value:'',req:1,half:1},{k:'date',label:'Date',type:'date',value:today(),req:1,half:1},
+    ...(give?[{k:'inst',label:'Take back per payment (blank = as much as possible)',type:'number',value:w&&w.inst?w.inst:''}]:[]),
+    {k:'note',label:'Note',value:''}],
+    onSubmit:v=>{const x=S.workers.find(y=>y.id===v.wid);
+      if(v.amt<=0||(!give&&v.amt>x.advance)){toast(give?'Enter an amount above zero':'That is more than the worker owes','warn');return false}
+      if(!dateOk(v.date)){toast('Pick a date','warn');return false}
+      x.advance=round2((x.advance||0)+(give?v.amt:-v.amt));if(give)x.inst=Math.max(0,v.inst||0);
+      const txn=give?mkTxn('out','Labour','Advance: '+x.name,v.amt,v.date,'adv'):mkTxn('in','Advance returned','Advance returned: '+x.name,v.amt,v.date,'advret');
+      Q('ledger').push({id:nid(),wid:x.id,date:v.date,type,via:'cash',amount:v.amt,note:v.note,txn});
+      logAct((give?'Advance '+M(v.amt)+' given to ':M(v.amt)+' advance returned by ')+x.name,'cash');done('Saved in the ledger')}});
+}
+function advHistory(w){
+  const op=openingOf(w);let bal=op;
+  const rows=ledgerOf(w).slice().sort(byDate).map(e=>{bal=round2(bal+(e.type==='give'?e.amount:-e.amount));
+    return `<tr><td>${fmtD(e.date)}</td><td>${e.type==='give'?pill('Given','warn'):pill(e.via==='wage'?'From wages':'Cash back','good')}</td><td>${esc(e.note||'-')}</td><td class="r">${M(e.amount)}</td><td class="r"><b>${M(bal)}</b></td><td class="r">${e.via==='cash'?`<button type="button" class="btn xs danger" data-del="${e.id}" aria-label="Delete entry">${ico('trash')}</button>`:''}</td></tr>`});
+  if(op)rows.unshift(`<tr><td>-</td><td>${pill('Opening','mut')}</td><td>Balance before the ledger</td><td class="r">${M(op)}</td><td class="r"><b>${M(op)}</b></td><td></td></tr>`);
+  const m=openModal({title:w.name,sub:'Advance owed: '+M(w.advance||0),wide:true,noFocus:true,body:table([['Date'],['Type'],['Note'],['Amount','r'],['Balance','r'],['','r']],rows,'No advances recorded.')+`<div style="display:flex;justify-content:flex-end;margin-top:14px"><button type="button" class="btn primary" id="advPdf"><span>PDF statement</span></button></div>`});
+  $('#advPdf',m.el).addEventListener('click',()=>{m.close();openPdf(()=>advDoc(w),'Advance '+w.name+' '+today())});
+  $$('[data-del]',m.el).forEach(b=>b.addEventListener('click',()=>{const e=Q('ledger').find(x=>x.id===b.dataset.del),nb=round2((w.advance||0)+(e.type==='give'?-e.amount:e.amount));
+    if(nb<0){toast('This advance has already been taken back, so it cannot be deleted','warn');return}
+    m.close();ask({title:'Delete this entry?',msg:'The balance and the Finance record will be reversed.',yes:'Delete'},()=>{w.advance=nb;dropTxn(e.txn);S.ledger=S.ledger.filter(x=>x!==e);done('Entry deleted')})}));
+}
+function advDoc(w){
+  const d=PDoc({title:'ADVANCE STATEMENT',sub:'As of '+longD(today())}),l=ledgerOf(w).slice().sort(byDate),op=openingOf(w);let bal=op;
+  partyCards(d,'WORKER',w.name,[w.role,w.phone],'SUMMARY',[['Given',M(op+sum(l.filter(e=>e.type==='give'),e=>e.amount))],['Taken back',M(sum(l.filter(e=>e.type==='repay'),e=>e.amount))],['Still owed',M(w.advance||0)]]);
+  secTitle(d,'Ledger');
+  const rows=l.map(e=>{const g=e.type==='give';bal=round2(bal+(g?e.amount:-e.amount));return[fmtD(e.date),g?'Given':e.via==='wage'?'From wages':'Cash back',e.note||'',{t:g?M(e.amount):'',c:PC.bad},{t:g?'':M(e.amount),c:PC.good},{t:M(bal),w:700}]});
+  if(op)rows.unshift(['-','Opening','Balance before the ledger',M(op),'',{t:M(op),w:700}]);
+  ptable(d,[lc('Date',1),lc('Type',1.3),lc('Note',2.4),rc('Given',1.3),rc('Returned',1.3),rc('Balance',1.3)],rows);
+  signatures(d,'Worker signature / thumbprint','Authorised signature');
+  return d;
+}
+function vAdvances(){
+  const owe=S.workers.filter(w=>w.advance>0),led=Q('ledger');
+  const rows=S.workers.slice().sort((a,b)=>(b.advance||0)-(a.advance||0)).map(w=>`<tr><td><div style="display:flex;align-items:center;gap:10px">${avatar(w.name)}<div><b>${esc(w.name)}</b><br><small style="color:var(--muted)">${esc(w.role)}</small></div></div></td><td class="r">${w.inst?M(w.inst):'Max'}</td><td class="r"><b>${w.advance?M(w.advance):'Clear'}</b></td><td class="r"><div class="acts">${xbtn('advGive','plus','Give advance','data-id="'+w.id+'"','teal')}${w.advance?xbtn('advBack','coins','Receive cash repayment','data-id="'+w.id+'"'):''}${xbtn('advView','book','Ledger and PDF','data-id="'+w.id+'"')}</div></td></tr>`);
+  return vhead('Advance ledger (dadon)','Money given ahead of work, and how much has come back.',btn('advGive','Give advance','plus','primary')+btn('advBack','Receive repayment','coins'))+`
+  <div class="grid tiles">${tile('rose','Still owed to you','wallet',sum(owe,w=>w.advance),'kmoney',owe.length+' workers')}${tile('violet','Given, recorded here','coins',sum(led.filter(e=>e.type==='give'),e=>e.amount),'kmoney','since the ledger started')}${tile('green','Taken back','check',sum(led.filter(e=>e.type==='repay'),e=>e.amount),'kmoney','from wages and cash')}</div>
+  ${card('Balances',table([['Worker'],['Take back each time','r'],['Owes','r'],['','r']],rows,'Add workers first.'))}`;
+}
+ACT.advGive=el=>advForm(el.dataset.id&&byId(S.workers,el),'give');
+ACT.advBack=el=>advForm(el.dataset.id&&byId(S.workers,el),'repay');
+ACT.advView=el=>advHistory(byId(S.workers,el));
+ACT.workAdv=ACT.advGive;
+
+/* ================= suppliers ================= */
+const billsOf=s=>Q('bills').filter(b=>b.sid===s.id);
+const supBal=s=>round2(sum(billsOf(s),b=>b.type==='bill'?b.amount:-b.amount));
+const supName=id=>(Q('suppliers').find(s=>s.id===id)||{name:'Supplier'}).name;
+function paySupplier(s,amt,date,cat,note){
+  const txn=mkTxn('out',cat,(note||'Payment')+' · '+s.name,amt,date,'sup');
+  Q('bills').push({id:nid(),sid:s.id,date,type:'pay',amount:amt,desc:note||'Payment',cat,txn});
+}
+function supForm(s){
+  openForm({title:s?'Edit supplier':'Add supplier',fields:[
+    {k:'name',label:'Supplier name',value:s?s.name:'',req:1,half:1},{k:'phone',label:'Phone',value:s?s.phone:'',half:1},
+    {k:'supplies',label:'Supplies',type:'select',options:CAT_OUT,value:s?s.item:'Coal'},
+    ...(s?[]:[{k:'open',label:'Amount you already owe (opening balance)',type:'number',value:''}])],
+    onSubmit:v=>{if(s){Object.assign(s,{name:v.name,phone:v.phone,item:v.supplies})}else{const n={id:nid(),name:v.name,phone:v.phone,item:v.supplies};Q('suppliers').push(n);if(v.open>0)Q('bills').push({id:nid(),sid:n.id,date:today(),type:'bill',amount:v.open,desc:'Opening balance',cat:v.supplies,opening:true})}done('Supplier saved')}});
+}
+function billForm(s){
+  openForm({title:'Purchase from '+s.name,sub:'Do not also enter this in Inventory or Finance. It is added from here.',fields:[
+    {k:'date',label:'Date',type:'date',value:today(),req:1,half:1},{k:'cat',label:'Category',type:'select',options:CAT_OUT,value:s.item,half:1},
+    {k:'desc',label:'Details',value:'',ph:'e.g. Coal 20 t, memo no. 145'},
+    {k:'inv',label:'Add to stock item',type:'select',options:[['','Do not add to stock']].concat(S.inventory.map(i=>[i.id,i.name+' ('+i.unit+')'])),value:'',half:1},{k:'qty',label:'Quantity for stock',type:'number',value:'',half:1},
+    {k:'amt',label:'Bill amount',type:'number',value:'',req:1,half:1},{k:'paid',label:'Paid now',type:'number',value:'',half:1}],
+    onSubmit:v=>{
+      if(v.amt<=0||v.paid<0||v.paid>v.amt){toast('Check the bill and paid amounts','warn');return false}
+      if(!dateOk(v.date)){toast('Pick a date','warn');return false}
+      const it=S.inventory.find(i=>i.id===v.inv);
+      if(it&&!(v.qty>0)){toast('Enter the quantity to add to stock','warn');return false}
+      if(it){it.stock=round2(it.stock+v.qty);it.price=round2(v.amt/v.qty)}
+      Q('bills').push({id:nid(),sid:s.id,date:v.date,type:'bill',amount:v.amt,desc:v.desc||v.cat,cat:v.cat,invId:it?it.id:'',qty:it?v.qty:0});
+      if(v.paid>0)paySupplier(s,v.paid,v.date,v.cat,'Paid with purchase');
+      logAct('Purchase '+M(v.amt)+' from '+s.name,'info');done('Purchase saved')}});
+}
+function supPayForm(s){
+  const due=supBal(s);
+  openForm({title:'Pay '+s.name,sub:'You owe '+M(due),fields:[{k:'amt',label:'Amount',type:'number',value:due,req:1,half:1},{k:'date',label:'Date',type:'date',value:today(),req:1,half:1},{k:'note',label:'Note',value:''}],
+    onSubmit:v=>{if(v.amt<=0||v.amt>due||!dateOk(v.date)){toast('Enter an amount up to '+M(due),'warn');return false}paySupplier(s,v.amt,v.date,s.item,v.note);logAct('Paid '+M(v.amt)+' to '+s.name,'cash');done('Payment saved')}});
+}
+function supHistory(s){
+  let bal=0;
+  const rows=billsOf(s).slice().sort(byDate).map(b=>{bal=round2(bal+(b.type==='bill'?b.amount:-b.amount));return `<tr><td>${fmtD(b.date)}</td><td>${b.type==='bill'?pill('Purchase','warn'):pill('Payment','good')}</td><td>${esc(b.desc)}</td><td class="r">${M(b.amount)}</td><td class="r"><b>${M(bal)}</b></td><td class="r"><button type="button" class="btn xs danger" data-del="${b.id}" aria-label="Delete entry">${ico('trash')}</button></td></tr>`});
+  const m=openModal({title:s.name,sub:'You owe '+M(supBal(s)),wide:true,noFocus:true,body:table([['Date'],['Type'],['Details'],['Amount','r'],['Balance','r'],['','r']],rows,'No entries yet.')+`<div style="display:flex;justify-content:flex-end;margin-top:14px"><button type="button" class="btn primary" id="supPdf"><span>PDF statement</span></button></div>`});
+  $('#supPdf',m.el).addEventListener('click',()=>{m.close();openPdf(()=>supDoc(s),'Supplier '+s.name+' '+today())});
+  $$('[data-del]',m.el).forEach(x=>x.addEventListener('click',()=>{const b=S.bills.find(y=>y.id===x.dataset.del);m.close();
+    ask({title:'Delete this entry?',msg:'Its Finance record or added stock will be reversed too.',yes:'Delete'},()=>{dropTxn(b.txn);const it=S.inventory.find(i=>i.id===b.invId);if(it)it.stock=Math.max(0,round2(it.stock-b.qty));S.bills=S.bills.filter(y=>y!==b);done('Entry deleted')})}));
+}
+function supDoc(s){
+  const d=PDoc({title:'SUPPLIER STATEMENT',sub:'As of '+longD(today())}),l=billsOf(s).slice().sort(byDate);let bal=0;
+  const bought=sum(l.filter(b=>b.type==='bill'),b=>b.amount),paid=sum(l.filter(b=>b.type==='pay'),b=>b.amount);
+  partyCards(d,'SUPPLIER',s.name,[s.item,s.phone],'SUMMARY',[['Purchases',M(bought)],['Paid',M(paid)],['Balance owed',M(bought-paid)]]);
+  secTitle(d,'Ledger');
+  ptable(d,[lc('Date',1),lc('Details',3),rc('Purchase',1.4),rc('Payment',1.4),rc('Balance',1.4)],l.map(b=>{const p=b.type==='bill';bal=round2(bal+(p?b.amount:-b.amount));return[fmtD(b.date),b.desc,p?M(b.amount):'',{t:p?'':M(b.amount),c:PC.good},{t:M(bal),w:700}]}),['Total','',M(bought),M(paid),M(bought-paid)]);
+  signatures(d,'Supplier signature','Authorised signature');
+  return d;
+}
+function vSuppliers(){
+  const l=Q('suppliers'),due=sum(l,s=>Math.max(0,supBal(s))),mo=today().slice(0,7),bm=Q('bills').filter(b=>b.date.startsWith(mo)&&!b.opening);
+  const rows=l.slice().sort((a,b)=>supBal(b)-supBal(a)).map(s=>{const b=supBal(s);return `<tr><td><div style="display:flex;align-items:center;gap:10px">${avatar(s.name)}<div><b>${esc(s.name)}</b><br><small style="color:var(--muted)">${esc(s.item)}${s.phone?' · '+esc(s.phone):''}</small></div></div></td><td class="r"><b>${b>0?M(b):'Clear'}</b></td><td class="r"><div class="acts">${xbtn('billAdd','plus','Add purchase','data-id="'+s.id+'"','teal')}${b>0?xbtn('supPay','coins','Pay supplier','data-id="'+s.id+'"'):''}${xbtn('supView','book','Ledger and PDF','data-id="'+s.id+'"')}${xbtn('supEdit','edit','Edit','data-id="'+s.id+'"')}${billsOf(s).length?'':xbtn('supDel','trash','Delete','data-id="'+s.id+'"','danger')}</div></td></tr>`});
+  return vhead('Suppliers','What you bought on credit and what you still owe.',btn('supAdd','Add supplier','plus','primary'))+`
+  <div class="grid tiles">${tile('rose','You owe','wallet',due,'kmoney',l.filter(s=>supBal(s)>0).length+' suppliers')}${tile('amber','Bought this month','box',sum(bm.filter(b=>b.type==='bill'),b=>b.amount),'kmoney','on credit or cash')}${tile('green','Paid this month','check',sum(bm.filter(b=>b.type==='pay'),b=>b.amount),'kmoney','to suppliers')}</div>
+  ${card('Supplier ledger',table([['Supplier'],['You owe','r'],['','r']],rows,'Add your coal, soil or diesel suppliers.'))}`;
+}
+ACT.supAdd=()=>supForm();
+ACT.supEdit=el=>supForm(byId(Q('suppliers'),el));
+ACT.supDel=el=>ask({title:'Delete this supplier?',msg:'It has no entries.',yes:'Delete'},()=>{S.suppliers=S.suppliers.filter(s=>s.id!==el.dataset.id);done('Supplier deleted')});
+ACT.billAdd=el=>billForm(byId(Q('suppliers'),el));
+ACT.supPay=el=>supPayForm(byId(Q('suppliers'),el));
+ACT.supView=el=>supHistory(byId(Q('suppliers'),el));
+
+/* ledger-linked money records are removed from their ledger, so both stay in step */
+const finDelPlain=ACT.finDel;
+ACT.finDel=el=>{const t=byId(S.txns,el);if(t&&t.kind){toast(t.kind==='sup'?'Delete this from the supplier ledger':'Delete this from the advance ledger','warn');return}finDelPlain(el)};
+
+/* ================= delivery challan ================= */
+const chOf=oid=>Q('challans').filter(c=>c.oid===oid);
+const sentQty=oid=>sum(chOf(oid),c=>c.qty);
+function challanForm(o){
+  const left=o.qty-sentQty(o.id),c=cust(o.cid),last=chOf(o.id).slice(-1)[0];
+  if(left<=0){toast('All '+N(o.qty)+' bricks already have a challan','info');return}
+  openForm({title:'Delivery challan · '+o.no,sub:c.name+' · '+N(left)+' of '+N(o.qty)+' bricks left to send',submit:'Create challan',fields:[
+    {k:'qty',label:'Bricks in this load',type:'number',value:left,req:1,half:1},{k:'date',label:'Date',type:'date',value:today(),req:1,half:1},
+    {k:'truck',label:'Truck number',value:'',req:1,half:1},{k:'driver',label:'Driver name',value:'',half:1},
+    {k:'dphone',label:'Driver phone',value:'',half:1},{k:'address',label:'Delivery address',value:last?last.address:'',half:1}],
+    onSubmit:v=>{
+      if(v.qty<=0||v.qty>left||!Number.isInteger(v.qty)){toast('Enter 1 to '+N(left)+' bricks','warn');return false}
+      if(!dateOk(v.date)){toast('Pick a date','warn');return false}
+      S.chSeq=(S.chSeq||0)+1;
+      const ch=Object.assign({id:nid(),oid:o.id,no:'CH-'+String(S.chSeq).padStart(4,'0'),before:sentQty(o.id)},v);Q('challans').push(ch);
+      if(o.status!=='Delivered')o.status=v.qty===left?'Delivered':'Loaded';
+      logAct(ch.no+': '+N(v.qty)+' bricks sent to '+c.name,'order');done(ch.no+' created');
+      setTimeout(()=>challanPdf(ch),50)}});
+}
+function challanPdf(ch){const o=S.orders.find(x=>x.id===ch.oid);openPdf(()=>challanDoc(ch,o),'Challan '+ch.no+' '+cust(o.cid).name)}
+function challanDoc(ch,o){
+  const c=cust(o.cid),d=PDoc({title:'DELIVERY CHALLAN',no:ch.no,sub:longD(ch.date)});
+  partyCards(d,'DELIVER TO',c.name,[ch.address,c.phone],'DISPATCH DETAILS',[['Order no.',o.no],['Truck',ch.truck],['Driver',ch.driver||'-'],['Driver phone',ch.dphone||'-']]);
+  secTitle(d,'Goods');
+  ptable(d,[lc('Description',2.4),rc('Ordered',1.3),rc('Sent before',1.3),rc('This load',1.4),rc('Remaining',1.3)],[[{t:'Bricks, grade '+o.grade,w:600},N(o.qty),N(ch.before),{t:N(ch.qty),w:800},N(Math.max(0,o.qty-ch.before-ch.qty))]]);
+  d.need(70);const y=d.y;
+  d.op(x=>{R(x,PM,y,PW-2*PM,52,10,PC.soft,theme()[2]);T(x,'BRICKS IN THIS LOAD',PM+14,y+31,{s:10,w:700,c:PC.mut});T(x,N(ch.qty),PW-PM-14,y+35,{s:24,w:800,d:1,a:'right'})});
+  d.y+=66;
+  const ly=d.y;d.op(x=>T(x,'Received the above bricks in good condition. Remarks (breakage or shortage):',PM,ly+10,{s:9.5,c:PC.mut}));
+  d.op(x=>{L1(x,ly+34);L1(x,ly+56)});
+  const sy=PH-100;d.op(x=>['Driver','Received by','Authorised signature'].forEach((t,i)=>{const sx=PM+i*182;L(x,sx,sy,sx+150,sy,PC.mut);T(x,t,sx+75,sy+13,{s:9,c:PC.mut,a:'center'})}));
+  return d;
+}
+const L1=(c,y)=>L(c,PM,y,PW-PM,y,PC.line,[3,3]);
+const challanCard=()=>{const l=Q('challans').slice().reverse().slice(0,30);return card('Delivery challans',table([['Challan'],['Customer'],['Truck'],['Bricks','r'],['','r']],l.map(ch=>{const o=S.orders.find(x=>x.id===ch.oid);return o?`<tr><td><b>${esc(ch.no)}</b><br><small style="color:var(--muted)">${fmtD(ch.date)} · ${esc(o.no)}</small></td><td>${esc(cust(o.cid).name)}</td><td>${esc(ch.truck)}</td><td class="r">${N(ch.qty)}</td><td class="r"><div class="acts">${xbtn('chPdf','report','Challan PDF','data-id="'+ch.id+'"')}${xbtn('chDel','trash','Delete','data-id="'+ch.id+'"','danger')}</div></td></tr>`:''}),'No challans yet. Tap the truck button on an order.'))};
+VIEWS.orders=()=>vOrders()+'<div style="height:18px"></div>'+challanCard();
+ACT.ordChallan=el=>challanForm(byId(S.orders,el));
+ACT.chPdf=el=>challanPdf(byId(Q('challans'),el));
+ACT.chDel=el=>ask({title:'Delete this challan?',msg:'Its bricks count as not yet sent.',yes:'Delete'},()=>{
+  const ch=byId(Q('challans'),el);S.challans=S.challans.filter(x=>x!==ch);
+  let run=0;chOf(ch.oid).forEach(x=>{x.before=run;run+=x.qty});
+  const o=S.orders.find(x=>x.id===ch.oid);if(o&&o.status!=='Cancelled')o.status=run>=o.qty?'Delivered':run>0?'Loaded':'Pending';done('Challan deleted')});
+
+/* ================= cost per 1,000 bricks ================= */
+function costData(){
+  const from=UI.cFrom||daysAgo(29),to=UI.cTo||today(),inR=x=>x.date>=from&&x.date<=to,cats={};
+  const add=(k,v)=>cats[k]=(cats[k]||0)+v;
+  /* cost = cash expenses + credit purchases + advances earned back through work.
+     Advances given and supplier payments are left out so nothing counts twice. */
+  S.txns.filter(t=>t.type==='out'&&inR(t)&&t.kind!=='sup'&&t.kind!=='adv'&&!(t.cat==='Labour'&&/^Advance: /.test(t.note))).forEach(t=>add(t.cat,t.amount));
+  Q('bills').filter(b=>b.type==='bill'&&!b.opening&&inR(b)).forEach(b=>add(b.cat,b.amount));
+  Q('ledger').filter(e=>e.type==='repay'&&e.via==='wage'&&inR(e)).forEach(e=>add('Labour',e.amount));
+  const good=sum(S.production.filter(inR),p=>Math.max(0,p.fired-p.broken)),total=sum(Object.values(cats));
+  const os=S.orders.filter(o=>o.status!=='Cancelled'&&inR(o)),sold=sum(os,o=>o.qty),price=sold?sum(os,o=>o.qty/1000*o.rate)/sold*1000:0,per=good?total/good*1000:0;
+  const items=Object.keys(cats).map(k=>({k,v:cats[k],p:good?cats[k]/good*1000:0})).sort((a,b)=>b.v-a.v);
+  return{from,to,total,good,per,price,margin:per&&price?price-per:null,items};
+}
+function vCost(){
+  const c=costData(),money=v=>v?M(v):'-';
+  const rows=c.items.map(i=>`<tr><td><b>${esc(i.k)}</b></td><td class="r">${M(i.v)}</td><td class="r"><b>${money(i.p)}</b></td><td class="r">${Math.round(100*i.v/c.total)}%</td></tr>`);
+  const verdict=c.margin==null?'Log production, expenses and orders in this period to see your margin.':c.margin>=0?`You make about <b>${M(c.margin)}</b> on every 1,000 bricks sold.`:`You lose about <b>${M(-c.margin)}</b> on every 1,000 bricks. Check the largest costs below.`;
+  return vhead('Cost per 1,000 bricks','What it costs to make 1,000 good bricks, and what you sell them for.',btn('costPdf','PDF','report','primary'))+`
+  <div class="chips" style="margin-bottom:12px">${[[30,'Last 30 days'],[90,'Last 90 days'],[180,'Last 180 days']].map(p=>`<button type="button" class="chip ${c.from===daysAgo(p[0]-1)&&c.to===today()?'on':''}" data-act="costRange" data-v="${p[0]}">${p[1]}</button>`).join('')}</div>
+  <div class="form cols" style="max-width:460px;margin-bottom:18px"><label class="fld"><span>From</span><input type="date" data-cost="cFrom" value="${c.from}"></label><label class="fld"><span>To</span><input type="date" data-cost="cTo" value="${c.to}"></label></div>
+  <div class="grid tiles">${tile('brick','Cost per 1,000','calc',c.per,'money',c.good?'from '+N(c.good)+' good bricks':'no bricks logged')}${tile('sky','Average selling price','invoice',c.price,'money','per 1,000, without transport')}${tile(c.margin<0?'rose':'green','Margin per 1,000','coins',c.margin||0,'money',c.margin==null?'not enough data':c.margin<0?'loss':'profit')}${tile('violet','Total cost','wallet',c.total,'kmoney',fmtD(c.from)+' to '+fmtD(c.to))}</div>
+  <div class="res-note" style="margin-bottom:18px">${verdict}</div>
+  ${card('Where the cost comes from',table([['Category'],['Amount','r'],['Per 1,000','r'],['Share','r']],rows,'No costs in this period.'))}
+  <p class="hint" style="margin-top:12px">This is an estimate. Fuel and soil count when bought, not when used, and wages count when paid, so longer periods are more reliable.</p>`;
+}
+function costDoc(){
+  const c=costData(),d=PDoc({title:'PRODUCTION COST',sub:longD(c.from)+' to '+longD(c.to)});
+  kpis(d,[['Cost per 1,000',c.per?M(c.per):'-'],['Selling price per 1,000',c.price?M(c.price):'-'],['Margin per 1,000',c.margin==null?'-':M(c.margin),c.margin<0?PC.bad:PC.good],['Good bricks',N(c.good)]]);
+  if(c.items.length){secTitle(d,'Cost by category');hbars(d,c.items.map(i=>({label:i.k,val:i.v})),M)}
+  secTitle(d,'Cost per 1,000 bricks');
+  ptable(d,[lc('Category',3),rc('Amount',2),rc('Per 1,000',2)],c.items.map(i=>[i.k,M(i.v),i.p?M(i.p):'-']),['Total',M(c.total),c.per?M(c.per):'-']);
+  return d;
+}
+ACT.costRange=el=>{UI.cFrom=daysAgo(+el.dataset.v-1);UI.cTo=today();refresh()};
+ACT.costPdf=()=>{const c=costData();openPdf(costDoc,'Cost per 1000 '+c.from+' to '+c.to)};
+document.addEventListener('change',e=>{const i=e.target.closest('[data-cost]');if(i&&dateOk(i.value)){UI[i.dataset.cost]=i.value;const c=costData();if(c.from>c.to)toast('"From" is after "To"','warn');refresh()}});
+
+/* ================= register the new sections ================= */
+const addNav=(after,row)=>NAV.splice(NAV.findIndex(n=>n[0]===after)+1,0,row);
+addNav('inventory',['suppliers','Suppliers','swap','teal']);
+addNav('workers',['advances','Advance ledger','coins','violet']);
+addNav('finance',['cost','Cost per 1,000','calc','brick']);
+Object.assign(VIEWS,{suppliers:vSuppliers,advances:vAdvances,cost:vCost});
 
 /* ================= accounts + cloud sync (Supabase) ================= */
 const SB_URL='https://ptuyfndssufkwceoldga.supabase.co',SB_KEY='sb_publishable_f1E0o8qh2af_IVQRY_sKAw_eVsKVYd6';
