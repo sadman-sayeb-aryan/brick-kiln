@@ -4,39 +4,25 @@
 #langBox.out{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:9999}
 #langBox.small button{width:36px;padding:0}#langBox [hidden]{display:none}
 @media(max-width:420px){.topin{gap:6px!important}}</style></head><body>
-<div id="intro" data-nt style="position:fixed;inset:0;z-index:100000;background:#160a12;touch-action:none;transition:opacity .6s,transform .6s"><canvas style="width:100%;height:100%;display:block"></canvas></div>
+<div id="intro" data-nt role="dialog" aria-label="Brick Kiln Management System introduction">
+<style>#intro{position:fixed;inset:0;z-index:100000;overflow:hidden;background:#0f0c0d;touch-action:none;transition:opacity .55s,transform .55s}#intro.out{opacity:0;transform:scale(1.06);pointer-events:none}
+#intro canvas{width:100%;height:100%;display:block}
+#intro .il{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;border-radius:50%;border:2px solid #ffffff1f;border-top-color:#ff8a3d;animation:introspin .8s linear infinite}@keyframes introspin{to{transform:rotate(1turn)}}
+#intro .skip{position:absolute;z-index:2;top:calc(16px + env(safe-area-inset-top,0px));right:calc(18px + env(safe-area-inset-right,0px));min-height:44px;padding:0 20px;border:1px solid #ffffff45;border-radius:999px;background:#140c0ab3;color:#fff4ea;font:600 14px "DM Sans",system-ui,sans-serif;letter-spacing:.03em;cursor:pointer}
+#intro .skip:hover{background:#b8381a;border-color:#ff9a5a}#intro .skip:focus-visible{outline:2px solid #ffb35a;outline-offset:3px}
+@media (pointer:coarse) and (orientation:portrait){#intro .skip{top:auto;bottom:calc(22px + env(safe-area-inset-bottom,0px));right:50%;transform:translateX(50%);white-space:nowrap}}</style>
+<canvas aria-hidden="true"></canvas><div class="il" role="status" aria-label="Loading"></div><button type="button" class="skip">Skip Intro</button></div>
 <script>(()=>{const o=document.getElementById('intro');let seen,bn;try{seen=sessionStorage.getItem('bkms.intro');sessionStorage.setItem('bkms.intro','1');bn=localStorage.getItem('bkms.lang')==='bn'}catch(e){}
 if(seen||matchMedia('(prefers-reduced-motion: reduce)').matches||/type=recovery/.test(location.hash))return o.remove();
-const c=o.querySelector('canvas'),x=c.getContext('2d');
-let over=false,W,H,t0;const end=()=>{if(over)return;over=true;o.style.opacity=0;o.style.transform='scale(1.15)';o.style.pointerEvents='none';setTimeout(()=>o.remove(),650)};
-o.onclick=end;setTimeout(end,6000);
-const size=()=>{const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)};size();addEventListener('resize',size);
-const cl=v=>Math.max(0,Math.min(1,v)),R=i=>{const v=Math.sin(i*91.7)*4375.85;return v-Math.floor(v)};
-const brick=(px,py,w,h,i)=>{x.fillStyle=`hsl(${11+R(i)*11} 66% ${35+R(i+7)*14}%)`;x.fillRect(px+1,py+1,w-2,h-2);x.fillStyle='#ffffff22';x.fillRect(px+1,py+1,w-2,2)};
-/* falling brick: drops into place with a small bounce */
-const drop=(t,at,px,py,w,h,i)=>{const p=cl((t-at)/.45);if(!p)return;const k=p<.8?(p/.8)**2:1-Math.sin((p-.8)/.2*Math.PI)*.04;brick(px,py-(1-k)*H*.6,w,h,i)};
-const glow=(px,py,r,col)=>{const g=x.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');x.fillStyle=g;x.fillRect(px-r,py-r,r*2,r*2)};
-const flame=(px,py,w,h,col)=>{x.fillStyle=col;x.beginPath();x.moveTo(px-w,py);x.quadraticCurveTo(px-w,py-h*.45,px,py-h);x.quadraticCurveTo(px+w,py-h*.45,px+w,py);x.fill()};
-function frame(now){if(over&&!o.isConnected)return;t0=t0||now;const t=(now-t0)/1000,u=Math.min(W*(H>W?.98:.92),H*(H>W?.75:.8),620),cx=W/2,bw=u/11,bh=Math.min(bw*(H>W?.68:.46),H*.6/18),G=Math.min(H*.88,(H+18*bh+u*.22)/2),fire=cl((t-1.9)/.7);
-let g=x.createLinearGradient(0,0,0,G);g.addColorStop(0,'#160a12');g.addColorStop(1,'#6b2715');x.fillStyle=g;x.fillRect(0,0,W,H);
-for(let i=0;i<60;i++){x.fillStyle=`rgba(255,235,210,${.2+.3*Math.abs(Math.sin(t*2+i))})`;x.fillRect(R(i)*W,R(i+99)*H*.45,1.5,1.5)}
-x.fillStyle='#1d0c07';x.fillRect(0,G,W,H-G);if(fire)glow(cx,G,u*.9,`rgba(255,110,20,${.55*fire})`);
-/* chimney, behind the kiln */
-const rows=5,wallTop=G-rows*bh,chx=cx+u*.2,chN=13;
-for(let r=0;r<chN;r++){const w=bw*(1.9-r*.055),py=wallTop-(r+1)*bh;drop(t,.7+r*.09,chx-w/2,py,w/2,bh,r);drop(t,.74+r*.09,chx,py,w/2,bh,r+40)}
-/* smoke */
-const top=wallTop-chN*bh;if(t>2.3)for(let i=0;i<22;i++){const p=((t-2.3)*.45+i/22)%1;if((t-2.3)*.45<p)continue;glow(chx+p*p*u*.3+Math.sin(p*9+i)*u*.02,top-p*u*.36,u*(.03+p*.11),`rgba(205,185,175,${.42*(1-p)})`)}
-/* kiln wall */
-for(let r=0;r<rows;r++)for(let k=0;k<10;k++){const off=r%2?bw/2:0,px=cx-u*.45+k*bw*.9-off/2;drop(t,.1+r*.14+R(r*13+k)*.3,px,G-(r+1)*bh,bw*.9,bh,r*13+k)}
-/* arched fire mouth */
-const mw=u*.15,mh=bh*4.2,ap=cl((t-1.3)/.4);if(ap){x.globalAlpha=ap;const arch=()=>{x.beginPath();x.moveTo(cx-mw,G);x.lineTo(cx-mw,G-mh+mw);x.arc(cx,G-mh+mw,mw,Math.PI,0);x.lineTo(cx+mw,G);x.closePath()};
-arch();x.fillStyle='#120503';x.fill();x.lineWidth=bh*.55;x.strokeStyle='#d9703b';x.stroke();
-if(fire){x.save();arch();x.clip();glow(cx,G,mh*1.2,`rgba(255,140,20,${fire})`);
-[['#e2451b',1],['#ff8a1f',.72],['#ffd45a',.44]].forEach(([col,s],n)=>{for(let i=-2;i<=2;i++)flame(cx+i*mw*.38,G+4,mw*.34*s,mh*s*fire*(.72+.28*Math.sin(t*11+i*2.1+n))*(1-Math.abs(i)*.13),col)});x.restore()}x.globalAlpha=1}
-/* embers */
-if(fire)for(let i=0;i<50;i++){const p=(t*(.35+R(i)*.5)+R(i+5))%1;x.fillStyle=`rgba(255,${150+R(i)*90|0},50,${(1-p)*fire})`;x.beginPath();x.arc(cx+(R(i+3)-.5)*u*(.25+p*.9)+Math.sin(t*3+i)*6,G-mh*.4-p*H*.55,1+R(i+8)*2,0,7);x.fill()}
-if(t>3.8)end();requestAnimationFrame(frame)}
-requestAnimationFrame(frame)})();</script>
+const I=window.BKIntro={el:o,over:false},b=o.querySelector('.skip');let loaded=false;
+if(bn)b.textContent='এড়িয়ে যান';
+const key=e=>{if(e.key==='Escape'){e.preventDefault();I.end()}};
+I.end=()=>{if(I.over)return;I.over=true;removeEventListener('keydown',key,true);o.classList.add('out');setTimeout(()=>{o.remove();if(I.cleanup)I.cleanup()},600)};
+I.ready=()=>{loaded=true;const l=o.querySelector('.il');if(l)l.remove()};
+b.onclick=I.end;addEventListener('keydown',key,true);b.focus({preventScroll:true});
+/* never block the app: give up if the animation is not ready quickly, and cap the total time */
+setTimeout(()=>{if(!loaded)I.end()},3500);setTimeout(()=>{if(!window.__introSeek)I.end()},14000);
+const j=document.createElement('script');j.src='intro.js';j.onerror=I.end;document.head.appendChild(j)})();</script>
 
 <title>Brick Kiln Management System</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
